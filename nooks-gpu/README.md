@@ -8,8 +8,12 @@ implemented with kprobes so it loads on a **stock kernel with no patches**.
 
 - Attaches kprobes to the amdgpu ioctl surface (`amdgpu_drm_ioctl`,
   `amdgpu_gem_create_ioctl`, `amdgpu_gem_va_ioctl`, `amdgpu_cs_ioctl`,
-  `amdgpu_ctx_ioctl`, `amdgpu_mmap`), the KFD/ROCm path (`kfd_ioctl`),
-  and the reset entry point (`amdgpu_device_gpu_recover`).
+  `amdgpu_ctx_ioctl`, `amdgpu_mmap`), GEM handle close in DRM core
+  (`drm_gem_close_ioctl`), the KFD/ROCm path (`kfd_ioctl`), and the reset
+  entry point (`amdgpu_device_gpu_recover`).
+- Pairs entries with return values via kretprobes: buffer creation
+  success/failure, command-submission failures, and a per-process
+  **live buffer-object estimate** (`create_ok - gem_close`).
 - Tracks a tgid-keyed table: per-process event counters, comm, first/last
   activity, whether the process is still alive.
 - Records the last 32 GPU reset events with the task that triggered them.
@@ -35,8 +39,10 @@ safe by design but this is kernel code under active development.
 - Compile-tested against stock Ubuntu 24.04 headers (6.8.0-generic).
 - **Not yet run on real RDNA2 hardware** — that is the immediate next step
   and requires the RX 6800M machine.
-- Counters are event counts, not live object sets: it observes creations but
-  does not yet pair them with destruction to compute *current* state (that
-  needs kretprobes to capture created handles — planned next).
+- The live-BO number is an estimate from create/close counts, not a handle
+  set: it can drift on multi-DRM-driver systems (`drm_gem_close_ioctl` is
+  core-DRM and counts closes for any driver), and it does not observe
+  buffers freed implicitly at process exit. A true per-handle table (capture
+  the returned handle in the kretprobe) is the next step.
 - `kfd_ioctl` counts all ROCm ioctls as one class; per-command decoding of
   the KFD ABI is planned.

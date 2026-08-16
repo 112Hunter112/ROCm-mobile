@@ -35,9 +35,13 @@
 
 enum ng_event {
 	NG_EV_IOCTL = 0,	/* any amdgpu render-node ioctl	*/
-	NG_EV_GEM_CREATE,	/* buffer object creation	*/
+	NG_EV_GEM_CREATE,	/* buffer object creation entered */
+	NG_EV_GEM_CREATE_OK,	/* ...returned success		*/
+	NG_EV_GEM_CREATE_FAIL,	/* ...returned error		*/
+	NG_EV_GEM_CLOSE,	/* GEM handle close (DRM core)	*/
 	NG_EV_GEM_VA,		/* GPU VM map/unmap		*/
-	NG_EV_CS_SUBMIT,	/* command submission		*/
+	NG_EV_CS_SUBMIT,	/* command submission entered	*/
+	NG_EV_CS_FAIL,		/* ...returned error		*/
 	NG_EV_CTX,		/* context alloc/free ioctl	*/
 	NG_EV_MMAP,		/* CPU mapping of GPU memory	*/
 	NG_EV_KFD_IOCTL,	/* ROCm/KFD compute path	*/
@@ -45,7 +49,8 @@ enum ng_event {
 };
 
 static const char *const ng_event_names[NG_EV_COUNT] = {
-	"ioctl", "gem_create", "gem_va", "cs_submit", "ctx", "mmap", "kfd",
+	"ioctl", "gem_create", "create_ok", "create_err", "gem_close",
+	"gem_va", "cs_submit", "cs_err", "ctx", "mmap", "kfd",
 };
 
 struct ng_proc {
@@ -158,11 +163,53 @@ static int ng_reset_handler(struct kprobe *kp, struct pt_regs *regs)
 static struct ng_probe ng_probes[] = {
 	NG_PROBE("amdgpu_drm_ioctl",		NG_EV_IOCTL),
 	NG_PROBE("amdgpu_gem_create_ioctl",	NG_EV_GEM_CREATE),
+	/*
+	 * GEM handle close is dispatched by DRM core, not amdgpu, so this
+	 * also counts closes from other DRM drivers if present; the live-BO
+	 * estimate is only meaningful on single-GPU amdgpu systems.
+	 */
+	NG_PROBE("drm_gem_close_ioctl",		NG_EV_GEM_CLOSE),
 	NG_PROBE("amdgpu_gem_va_ioctl",		NG_EV_GEM_VA),
 	NG_PROBE("amdgpu_cs_ioctl",		NG_EV_CS_SUBMIT),
 	NG_PROBE("amdgpu_ctx_ioctl",		NG_EV_CTX),
 	NG_PROBE("amdgpu_mmap",			NG_EV_MMAP),
 	NG_PROBE("kfd_ioctl",			NG_EV_KFD_IOCTL),
+};
+
+/*
+ * Return-value pairing: a kretprobe per call we want success/failure
+ * accounting for. The shadow-driver "tape" needs to know which creations
+ * actually materialized state, not just that the ioctl was entered.
+ */
+struct ng_ret_probe {
+	struct kretprobe rp;
+	enum ng_event ev_ok;
+	enum ng_event ev_fail;
+	bool attached;
+};
+
+static int ng_ret_handler(struct kretprobe_instance *ri, struct pt_regs *regs)
+{
+	struct ng_ret_probe *nrp =
+		container_of(get_kretprobe(ri), struct ng_ret_probe, rp);
+	long ret = regs_return_value(regs);
+	enum ng_event ev = ret == 0 ? nrp->ev_ok : nrp->ev_fail;
+
+	if (ev != NG_EV_COUNT)		/* NG_EV_COUNT = don't count this case */
+		ng_account(ev);
+	return 0;
+}
+
+#define NG_RET_PROBE(sym, ok, fail)					\
+	{ .rp = { .kp.symbol_name = sym, .handler = ng_ret_handler,	\
+		  .maxactive = 64 },					\
+	  .ev_ok = ok, .ev_fail = fail }
+
+static struct ng_ret_probe ng_ret_probes[] = {
+	NG_RET_PROBE("amdgpu_gem_create_ioctl",
+		     NG_EV_GEM_CREATE_OK, NG_EV_GEM_CREATE_FAIL),
+	/* successful submits are cs_submit - cs_err; only count failures */
+	NG_RET_PROBE("amdgpu_cs_ioctl", NG_EV_COUNT, NG_EV_CS_FAIL),
 };
 
 static struct ng_probe ng_reset_probe = {
@@ -190,17 +237,21 @@ static int ng_processes_show(struct seq_file *m, void *v)
 	unsigned long flags;
 	int bkt, i;
 
-	seq_printf(m, "%-8s %-16s %-6s %-10s", "tgid", "comm", "alive",
-		   "idle_ms");
+	seq_printf(m, "%-8s %-16s %-6s %-10s %-9s", "tgid", "comm", "alive",
+		   "idle_ms", "live_bo");
 	for (i = 0; i < NG_EV_COUNT; i++)
 		seq_printf(m, " %-10s", ng_event_names[i]);
 	seq_putc(m, '\n');
 
 	spin_lock_irqsave(&ng_lock, flags);
 	hash_for_each(ng_procs, bkt, p, node) {
-		seq_printf(m, "%-8d %-16s %-6s %-10u", p->tgid, p->comm,
+		/* estimate; can drift negative on multi-DRM-driver systems */
+		s64 live_bo = (s64)p->counts[NG_EV_GEM_CREATE_OK] -
+			      (s64)p->counts[NG_EV_GEM_CLOSE];
+
+		seq_printf(m, "%-8d %-16s %-6s %-10u %-9lld", p->tgid, p->comm,
 			   ng_task_alive(p->tgid) ? "yes" : "no",
-			   jiffies_to_msecs(jiffies - p->last_seen));
+			   jiffies_to_msecs(jiffies - p->last_seen), live_bo);
 		for (i = 0; i < NG_EV_COUNT; i++)
 			seq_printf(m, " %-10llu", p->counts[i]);
 		seq_putc(m, '\n');
@@ -217,6 +268,10 @@ static int ng_probes_show(struct seq_file *m, void *v)
 	for (i = 0; i < ARRAY_SIZE(ng_probes); i++)
 		seq_printf(m, "%-28s %s\n", ng_probes[i].kp.symbol_name,
 			   ng_probes[i].attached ? "attached" : "missing");
+	for (i = 0; i < ARRAY_SIZE(ng_ret_probes); i++)
+		seq_printf(m, "%-28s %s (ret)\n",
+			   ng_ret_probes[i].rp.kp.symbol_name,
+			   ng_ret_probes[i].attached ? "attached" : "missing");
 	seq_printf(m, "%-28s %s\n", ng_reset_probe.kp.symbol_name,
 		   ng_reset_probe.attached ? "attached" : "missing");
 	return 0;
@@ -265,6 +320,9 @@ static void ng_unregister_probes(void)
 	for (i = 0; i < ARRAY_SIZE(ng_probes); i++)
 		if (ng_probes[i].attached)
 			unregister_kprobe(&ng_probes[i].kp);
+	for (i = 0; i < ARRAY_SIZE(ng_ret_probes); i++)
+		if (ng_ret_probes[i].attached)
+			unregister_kretprobe(&ng_ret_probes[i].rp);
 	if (ng_reset_probe.attached)
 		unregister_kprobe(&ng_reset_probe.kp);
 }
@@ -295,6 +353,16 @@ static int __init ng_init(void)
 		ng_probes[i].attached = true;
 		attached++;
 	}
+	for (i = 0; i < ARRAY_SIZE(ng_ret_probes); i++) {
+		ret = register_kretprobe(&ng_ret_probes[i].rp);
+		if (ret) {
+			pr_info("nooks_gpu: ret probe %s unavailable (%d)\n",
+				ng_ret_probes[i].rp.kp.symbol_name, ret);
+			continue;
+		}
+		ng_ret_probes[i].attached = true;
+		attached++;
+	}
 	ret = register_kprobe(&ng_reset_probe.kp);
 	if (!ret) {
 		ng_reset_probe.attached = true;
@@ -319,7 +387,7 @@ static int __init ng_init(void)
 			    &ng_stats_fops);
 
 	pr_info("nooks_gpu: loaded, %d/%zu probes attached\n", attached,
-		ARRAY_SIZE(ng_probes) + 1);
+		ARRAY_SIZE(ng_probes) + ARRAY_SIZE(ng_ret_probes) + 1);
 	return 0;
 }
 
