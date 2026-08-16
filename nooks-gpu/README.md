@@ -6,11 +6,17 @@ implemented with kprobes so it loads on a **stock kernel with no patches**.
 
 ## What it does
 
-- Attaches kprobes to the amdgpu ioctl surface (`amdgpu_drm_ioctl`,
+- Driver knowledge lives in **probe profiles** selected at load time:
+  `profile=amdgpu` (default), `i915`, `xe`, or `generic` (DRM core only —
+  works with any driver). Adding a driver means adding one profile table.
+- The amdgpu profile probes the ioctl surface (`amdgpu_drm_ioctl`,
   `amdgpu_gem_create_ioctl`, `amdgpu_gem_va_ioctl`, `amdgpu_cs_ioctl`,
-  `amdgpu_ctx_ioctl`, `amdgpu_mmap`), GEM handle close in DRM core
-  (`drm_gem_close_ioctl`), the KFD/ROCm path (`kfd_ioctl`), and the reset
-  entry point (`amdgpu_device_gpu_recover`).
+  `amdgpu_ctx_ioctl`), the KFD/ROCm path (`kfd_ioctl`), and the reset entry
+  point (`amdgpu_device_gpu_recover`). DRM-core symbols
+  (`drm_gem_close_ioctl`, `drm_gem_mmap`) are probed under every profile.
+  All symbol names are verified against kernel source, which is how we
+  caught that `amdgpu_mmap` does not exist — amdgpu uses core
+  `drm_gem_mmap` as its mmap handler.
 - Pairs entries with return values via kretprobes: buffer creation
   success/failure, command-submission failures, and a per-process
   **live buffer-object estimate** (`create_ok - gem_close`).
@@ -41,11 +47,22 @@ Two options inside a Linux VM (UTM/Lima on macOS, or any x86 VM):
 - `sudo modprobe amdgpu` — the module loads even with no AMD device, its
   symbols appear in kallsyms, and the amdgpu probes attach (they just never
   fire). Good for verifying load/attach/unload paths.
-- `sudo insmod nooks_gpu.ko generic=1` — probes DRM core's `drm_ioctl`
-  instead of amdgpu's wrapper, so the tracker produces *real* per-process
-  counts against whatever DRM driver the VM uses (typically `virtio-gpu`).
-  This is also how the tracker runs on Intel (i915/xe) machines for
-  cross-driver comparison.
+- `sudo insmod nooks_gpu.ko profile=generic` — probes DRM core's
+  `drm_ioctl`, so the tracker produces *real* per-process counts against
+  whatever DRM driver the VM uses (typically `virtio-gpu`).
+- On Intel machines use `profile=i915` or `profile=xe` for full semantic
+  tracking (create/submit/context), enabling the cross-driver comparison
+  in the paper.
+
+## Where would Apple Silicon (M-series) support go?
+
+A new profile row in `ng_profiles[]` — that is the entire integration
+surface. It is deliberately not there yet, for reasons documented in the
+code: Asahi Linux has no GPU driver for M3-generation hardware at all, the
+asahi driver is written in Rust (mangled kallsyms names need runtime
+substring resolution instead of exact-name probes), and there is no
+CUDA/ROCm-class compute stack for workload parity. On an M-series Mac the
+supported path is a Linux VM with `profile=generic` (virtio-gpu).
 
 ## Status / caveats (honest)
 
