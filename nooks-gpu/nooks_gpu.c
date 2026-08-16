@@ -80,6 +80,18 @@ static u64 ng_reset_total;
 static struct dentry *ng_debugfs_dir;
 
 /*
+ * generic=1 probes DRM core's drm_ioctl instead of amdgpu's ioctl wrapper,
+ * so per-process ioctl activity is visible with ANY DRM driver — e.g.
+ * virtio-gpu inside a VM, or i915/xe on Intel machines. amdgpu- and
+ * KFD-specific probes are still attempted and simply report "missing"
+ * when that driver isn't present.
+ */
+static bool generic;
+module_param(generic, bool, 0444);
+MODULE_PARM_DESC(generic,
+	"probe DRM core (drm_ioctl) instead of amdgpu's wrapper; works with any DRM driver");
+
+/*
  * One probe per tracked symbol. The pre-handler bumps the per-process
  * counter identified by 'event'; handlers run with preemption disabled so
  * everything below is spinlock + GFP_ATOMIC only.
@@ -161,6 +173,7 @@ static int ng_reset_handler(struct kprobe *kp, struct pt_regs *regs)
 	  .event = ev }
 
 static struct ng_probe ng_probes[] = {
+	/* must stay first: generic=1 rewrites this slot's symbol in init */
 	NG_PROBE("amdgpu_drm_ioctl",		NG_EV_IOCTL),
 	NG_PROBE("amdgpu_gem_create_ioctl",	NG_EV_GEM_CREATE),
 	/*
@@ -343,6 +356,9 @@ static int __init ng_init(void)
 {
 	int i, ret, attached = 0;
 
+	if (generic)
+		ng_probes[0].kp.symbol_name = "drm_ioctl";
+
 	for (i = 0; i < ARRAY_SIZE(ng_probes); i++) {
 		ret = register_kprobe(&ng_probes[i].kp);
 		if (ret) {
@@ -372,7 +388,7 @@ static int __init ng_init(void)
 	}
 
 	if (!attached) {
-		pr_err("nooks_gpu: no probes attached — is amdgpu loaded?\n");
+		pr_err("nooks_gpu: no probes attached — is amdgpu loaded? (try generic=1 on non-AMD systems)\n");
 		return -ENODEV;
 	}
 

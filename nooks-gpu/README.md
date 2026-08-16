@@ -34,6 +34,19 @@ sudo rmmod nooks_gpu
 Use a VM or a machine you can afford to reboot while developing; kprobes are
 safe by design but this is kernel code under active development.
 
+## Testing without AMD hardware (VM on any machine, incl. Apple Silicon)
+
+Two options inside a Linux VM (UTM/Lima on macOS, or any x86 VM):
+
+- `sudo modprobe amdgpu` — the module loads even with no AMD device, its
+  symbols appear in kallsyms, and the amdgpu probes attach (they just never
+  fire). Good for verifying load/attach/unload paths.
+- `sudo insmod nooks_gpu.ko generic=1` — probes DRM core's `drm_ioctl`
+  instead of amdgpu's wrapper, so the tracker produces *real* per-process
+  counts against whatever DRM driver the VM uses (typically `virtio-gpu`).
+  This is also how the tracker runs on Intel (i915/xe) machines for
+  cross-driver comparison.
+
 ## Status / caveats (honest)
 
 - Compile-tested against stock Ubuntu 24.04 headers (6.8.0-generic).
