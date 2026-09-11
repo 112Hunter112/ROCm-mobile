@@ -59,3 +59,10 @@ static atomic_t ng_nobjs = ATOMIC_INIT(0);
 static atomic64_t ng_dropped = ATOMIC64_INIT(0);
 static atomic64_t ng_jobs_done = ATOMIC64_INIT(0);
 static atomic64_t ng_jobs_err = ATOMIC64_INIT(0);
+
+static u64 ng_hash(enum ng_kind kind, const void *file, u64 key)
+{
+	return ((u64)kind << 56) ^ (u64)(uintptr_t)file ^ key;
+}
+
+/* ---------- table operations (safe in atomic context) ---------- */
