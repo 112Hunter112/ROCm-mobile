@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * nooks_gpu: per-process amdgpu state tracker built from kprobes.
+ *
+ * Three groups of hooks ("attach points"):
+ *   A. memory    - DRM GEM create/close/VA, KFD alloc/free
+ *   B. contexts  - DRM ctx ioctl, KFD create/destroy queue
+ *   C. in flight - drm_sched_job_arm / drm_sched_fence_finished
+ * plus two teardown hooks (DRM postclose, KFD release).
+ *
+ * Rules: hook where a process asks; read only UAPI structs (plus the
+ * public DRM scheduler header); key objects by the open file they
+ * belong to and label them with the tgid/comm that created them.
+ *
+ * Read it through /sys/kernel/debug/nooks_gpu/{summary,objects,stats}.
+ */
+#include <linux/module.h>
+#include <linux/kprobes.h>
+#include <linux/debugfs.h>
+#include <linux/seq_file.h>
+#include <linux/hashtable.h>
+#include <linux/spinlock.h>
+#include <linux/slab.h>
+#include <linux/sched.h>
+#include <linux/ktime.h>
+#include <linux/string.h>
+#include <uapi/linux/kfd_ioctl.h>
+#include <drm/amdgpu_drm.h>
+#include <drm/drm.h>
+#include <drm/gpu_scheduler.h>
+
+#define NG_MAX_OBJS	(1 << 20)	/* hard cap so we can't eat RAM */
+#define NG_SNAP		128		/* ioctl args are <= 128 bytes here */
+
+enum ng_kind {
+	NG_BUF_DRM, NG_BUF_KFD, NG_MAP, NG_CTX, NG_QUEUE, NG_JOB, NG_NKINDS
+};
+
+static const char *const ng_kind_name[NG_NKINDS] = {
+	"buf_drm", "buf_kfd", "map", "ctx", "queue", "job",
+};
+
+/* One tracked object. a/b/c meaning depends on kind (see show code). */
+struct ng_obj {
+	struct hlist_node node;
+	enum ng_kind kind;
+	const void *file;	/* owning open file; NULL for jobs */
+	u64 key;		/* handle, VA, ctx id, queue id, fence ptr */
+	pid_t tgid;
+	char comm[TASK_COMM_LEN];
+	u64 a, b, c;
+	u64 t_ns;		/* creation time */
+	char ring[16];		/* jobs only: scheduler (ring) name */
+};
+
+static DEFINE_HASHTABLE(ng_table, 12);
+static DEFINE_SPINLOCK(ng_lock);
+static atomic_t ng_nobjs = ATOMIC_INIT(0);
+static atomic64_t ng_dropped = ATOMIC64_INIT(0);
+static atomic64_t ng_jobs_done = ATOMIC64_INIT(0);
+static atomic64_t ng_jobs_err = ATOMIC64_INIT(0);
