@@ -66,3 +66,14 @@ static u64 ng_hash(enum ng_kind kind, const void *file, u64 key)
 }
 
 /* ---------- table operations (safe in atomic context) ---------- */
+
+static struct ng_obj *ng_find_locked(enum ng_kind kind, const void *file,
+				     u64 key)
+{
+	struct ng_obj *o;
+
+	hash_for_each_possible(ng_table, o, node, ng_hash(kind, file, key))
+		if (o->kind == kind && o->file == file && o->key == key)
+			return o;
+	return NULL;
+}
