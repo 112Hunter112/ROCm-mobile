@@ -116,3 +116,22 @@ static struct ng_obj *ng_unlink_locked(struct ng_obj *o)
 	atomic_dec(&ng_nobjs);
 	return o;
 }
+
+static struct ng_obj *ng_remove(enum ng_kind kind, const void *file,
+				u64 key)
+{
+	struct ng_obj *o;
+	unsigned long flags;
+
+	spin_lock_irqsave(&ng_lock, flags);
+	o = ng_find_locked(kind, file, key);
+	if (o)
+		ng_unlink_locked(o);
+	spin_unlock_irqrestore(&ng_lock, flags);
+	return o;	/* caller frees */
+}
+
+/*
+ * Remove every object of `kind` owned by `file` that matches `pred`.
+ * Used for teardown (pred NULL = all) and for unmapping ranges.
+ */
