@@ -109,3 +109,10 @@ drop:
 	atomic_dec(&ng_nobjs);
 	atomic64_inc(&ng_dropped);
 }
+
+static struct ng_obj *ng_unlink_locked(struct ng_obj *o)
+{
+	hash_del(&o->node);
+	atomic_dec(&ng_nobjs);
+	return o;
+}
