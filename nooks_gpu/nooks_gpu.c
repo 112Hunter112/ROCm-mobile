@@ -77,3 +77,35 @@ static struct ng_obj *ng_find_locked(enum ng_kind kind, const void *file,
 			return o;
 	return NULL;
 }
+
+static void ng_add(enum ng_kind kind, const void *file, u64 key,
+		   u64 a, u64 b, u64 c, const char *ring)
+{
+	struct ng_obj *o;
+	unsigned long flags;
+
+	if (atomic_inc_return(&ng_nobjs) > NG_MAX_OBJS)
+		goto drop;
+	o = kzalloc(sizeof(*o), GFP_ATOMIC);	/* handlers must not sleep */
+	if (!o)
+		goto drop;
+	o->kind = kind;
+	o->file = file;
+	o->key = key;
+	o->tgid = current->tgid;
+	get_task_comm(o->comm, current);
+	o->a = a;
+	o->b = b;
+	o->c = c;
+	o->t_ns = ktime_get_ns();
+	if (ring)
+		strscpy(o->ring, ring, sizeof(o->ring));
+
+	spin_lock_irqsave(&ng_lock, flags);
+	hash_add(ng_table, &o->node, ng_hash(kind, file, key));
+	spin_unlock_irqrestore(&ng_lock, flags);
+	return;
+drop:
+	atomic_dec(&ng_nobjs);
+	atomic64_inc(&ng_dropped);
+}
