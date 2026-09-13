@@ -135,3 +135,27 @@ static struct ng_obj *ng_remove(enum ng_kind kind, const void *file,
  * Remove every object of `kind` owned by `file` that matches `pred`.
  * Used for teardown (pred NULL = all) and for unmapping ranges.
  */
+static void ng_remove_where(const void *file, int kind,
+			    bool (*pred)(struct ng_obj *, u64, u64),
+			    u64 x, u64 y)
+{
+	struct ng_obj *o;
+	struct hlist_node *tmp;
+	unsigned long flags;
+	int bkt;
+	HLIST_HEAD(victims);
+
+	spin_lock_irqsave(&ng_lock, flags);
+	hash_for_each_safe(ng_table, bkt, tmp, o, node) {
+		if (o->file != file || (kind >= 0 && o->kind != kind))
+			continue;
+		if (pred && !pred(o, x, y))
+			continue;
+		ng_unlink_locked(o);
+		hlist_add_head(&o->node, &victims);
+	}
+	spin_unlock_irqrestore(&ng_lock, flags);
+
+	hlist_for_each_entry_safe(o, tmp, &victims, node)
+		kfree(o);
+}
