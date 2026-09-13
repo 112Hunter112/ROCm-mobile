@@ -159,3 +159,8 @@ static void ng_remove_where(const void *file, int kind,
 	hlist_for_each_entry_safe(o, tmp, &victims, node)
 		kfree(o);
 }
+
+static bool overlaps(struct ng_obj *o, u64 va, u64 size)
+{
+	return o->key < va + size && va < o->key + o->a;
+}
