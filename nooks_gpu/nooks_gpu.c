@@ -164,3 +164,38 @@ static bool overlaps(struct ng_obj *o, u64 va, u64 size)
 {
 	return o->key < va + size && va < o->key + o->a;
 }
+
+static bool maps_handle(struct ng_obj *o, u64 handle, u64 unused)
+{
+	return o->b == handle;
+}
+
+/* ---------- attach points A and B: ioctl handlers ---------- */
+
+/*
+ * Every hooked ioctl handler gets its argument struct already copied
+ * into kernel memory by drm_ioctl()/kfd_ioctl(), which frees it only
+ * after the handler returns. Some structs are unions whose outputs
+ * overwrite their inputs (gem_create, ctx), so we snapshot the inputs
+ * at entry and read the outputs at return.
+ */
+struct ng_hook;
+typedef void (*ng_ok_fn)(const void *in, const void *out,
+			 const void *file);
+
+struct ng_hook {
+	const char *symbol;
+	int data_arg;		/* DRM handlers: arg 1; KFD handlers: arg 2 */
+	int file_arg;		/* DRM: arg 2 (drm_file); KFD: arg 0 (file) */
+	size_t in_size;		/* bytes of input to snapshot */
+	ng_ok_fn on_ok;
+	struct kretprobe rp;
+	bool registered;
+	atomic64_t hits;
+};
+
+struct ng_saved {
+	void *data;
+	const void *file;
+	u8 in[NG_SNAP];
+};
