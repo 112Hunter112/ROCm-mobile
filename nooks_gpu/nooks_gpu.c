@@ -211,3 +211,18 @@ static int ng_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
 	memcpy(s->in, s->data, min_t(size_t, h->in_size, NG_SNAP));
 	return 0;
 }
+
+static int ng_return(struct kretprobe_instance *ri, struct pt_regs *regs)
+{
+	struct ng_hook *h = container_of(get_kretprobe(ri),
+					 struct ng_hook, rp);
+	struct ng_saved *s = (void *)ri->data;
+
+	atomic64_inc(&h->hits);
+	if (regs_return_value(regs) == 0)	/* failed calls created nothing */
+		h->on_ok(s->in, s->data, s->file);
+	return 0;
+}
+
+/* A: DRM buffer created. bo_size must come from the entry snapshot:
+ * out.handle overlaps in.bo_size in this union. */
