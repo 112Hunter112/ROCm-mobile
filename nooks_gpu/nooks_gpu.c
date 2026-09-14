@@ -199,3 +199,15 @@ struct ng_saved {
 	const void *file;
 	u8 in[NG_SNAP];
 };
+
+static int ng_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
+{
+	struct ng_hook *h = container_of(get_kretprobe(ri),
+					 struct ng_hook, rp);
+	struct ng_saved *s = (void *)ri->data;
+
+	s->data = (void *)regs_get_kernel_argument(regs, h->data_arg);
+	s->file = (void *)regs_get_kernel_argument(regs, h->file_arg);
+	memcpy(s->in, s->data, min_t(size_t, h->in_size, NG_SNAP));
+	return 0;
+}
