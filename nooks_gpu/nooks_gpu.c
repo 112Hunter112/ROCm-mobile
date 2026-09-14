@@ -226,3 +226,14 @@ static int ng_return(struct kretprobe_instance *ri, struct pt_regs *regs)
 
 /* A: DRM buffer created. bo_size must come from the entry snapshot:
  * out.handle overlaps in.bo_size in this union. */
+static void on_gem_create(const void *in, const void *out, const void *file)
+{
+	const union drm_amdgpu_gem_create *i = in, *o = out;
+
+	ng_add(NG_BUF_DRM, file, o->out.handle,
+	       i->in.bo_size, i->in.domains, i->in.domain_flags, NULL);
+}
+
+/* A: DRM handle closed. Generic DRM ioctl, so other GPUs' closes land
+ * here too; we only act if (file, handle) is one of ours. Mappings of
+ * that handle in this file go with it. */
