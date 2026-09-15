@@ -237,3 +237,15 @@ static void on_gem_create(const void *in, const void *out, const void *file)
 /* A: DRM handle closed. Generic DRM ioctl, so other GPUs' closes land
  * here too; we only act if (file, handle) is one of ours. Mappings of
  * that handle in this file go with it. */
+static void on_gem_close(const void *in, const void *out, const void *file)
+{
+	const struct drm_gem_close *i = in;
+	struct ng_obj *o = ng_remove(NG_BUF_DRM, file, i->handle);
+
+	if (o) {
+		kfree(o);
+		ng_remove_where(file, NG_MAP, maps_handle, i->handle, 0);
+	}
+}
+
+/* A: DRM GPU virtual address map/unmap/clear/replace. */
