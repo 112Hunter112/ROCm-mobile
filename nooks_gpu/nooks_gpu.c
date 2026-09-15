@@ -276,3 +276,16 @@ static void on_gem_va(const void *in, const void *out, const void *file)
 
 /* B: DRM context alloc/free. out.alloc.ctx_id overlaps in.op, so the
  * op comes from the entry snapshot. */
+static void on_ctx(const void *in, const void *out, const void *file)
+{
+	const union drm_amdgpu_ctx *i = in, *o = out;
+
+	if (i->in.op == AMDGPU_CTX_OP_ALLOC_CTX)
+		ng_add(NG_CTX, file, o->out.alloc.ctx_id,
+		       (u64)(s64)i->in.priority, i->in.flags, 0, NULL);
+	else if (i->in.op == AMDGPU_CTX_OP_FREE_CTX)
+		kfree(ng_remove(NG_CTX, file, i->in.ctx_id));
+}
+
+/* A: KFD buffer allocated. The VA is chosen by libhsakmt and passed
+ * in, so the mapping is known at birth. */
