@@ -249,3 +249,30 @@ static void on_gem_close(const void *in, const void *out, const void *file)
 }
 
 /* A: DRM GPU virtual address map/unmap/clear/replace. */
+static void on_gem_va(const void *in, const void *out, const void *file)
+{
+	const struct drm_amdgpu_gem_va *i = in;
+
+	switch (i->operation) {
+	case AMDGPU_VA_OP_MAP:
+		ng_add(NG_MAP, file, i->va_address, i->map_size,
+		       i->handle, i->flags, NULL);
+		break;
+	case AMDGPU_VA_OP_UNMAP:
+		kfree(ng_remove(NG_MAP, file, i->va_address));
+		break;
+	case AMDGPU_VA_OP_CLEAR:
+		ng_remove_where(file, NG_MAP, overlaps,
+				i->va_address, i->map_size);
+		break;
+	case AMDGPU_VA_OP_REPLACE:
+		ng_remove_where(file, NG_MAP, overlaps,
+				i->va_address, i->map_size);
+		ng_add(NG_MAP, file, i->va_address, i->map_size,
+		       i->handle, i->flags, NULL);
+		break;
+	}
+}
+
+/* B: DRM context alloc/free. out.alloc.ctx_id overlaps in.op, so the
+ * op comes from the entry snapshot. */
