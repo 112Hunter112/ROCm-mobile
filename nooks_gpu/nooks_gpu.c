@@ -296,3 +296,12 @@ static void on_kfd_alloc(const void *in, const void *out, const void *file)
 	ng_add(NG_BUF_KFD, file, o->handle, o->size, o->flags,
 	       o->va_addr, NULL);
 }
+
+static void on_kfd_free(const void *in, const void *out, const void *file)
+{
+	const struct kfd_ioctl_free_memory_of_gpu_args *i = in;
+
+	kfree(ng_remove(NG_BUF_KFD, file, i->handle));
+}
+
+/* B: KFD user-mode queue created (compute AQL or SDMA copy queue). */
