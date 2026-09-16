@@ -289,3 +289,10 @@ static void on_ctx(const void *in, const void *out, const void *file)
 
 /* A: KFD buffer allocated. The VA is chosen by libhsakmt and passed
  * in, so the mapping is known at birth. */
+static void on_kfd_alloc(const void *in, const void *out, const void *file)
+{
+	const struct kfd_ioctl_alloc_memory_of_gpu_args *o = out;
+
+	ng_add(NG_BUF_KFD, file, o->handle, o->size, o->flags,
+	       o->va_addr, NULL);
+}
