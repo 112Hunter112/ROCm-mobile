@@ -305,3 +305,11 @@ static void on_kfd_free(const void *in, const void *out, const void *file)
 }
 
 /* B: KFD user-mode queue created (compute AQL or SDMA copy queue). */
+static void on_kfd_queue_create(const void *in, const void *out,
+				const void *file)
+{
+	const struct kfd_ioctl_create_queue_args *o = out;
+
+	ng_add(NG_QUEUE, file, o->queue_id, o->queue_type, o->ring_size,
+	       o->ring_base_address, NULL);
+}
