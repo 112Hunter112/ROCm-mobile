@@ -313,3 +313,40 @@ static void on_kfd_queue_create(const void *in, const void *out,
 	ng_add(NG_QUEUE, file, o->queue_id, o->queue_type, o->ring_size,
 	       o->ring_base_address, NULL);
 }
+
+static void on_kfd_queue_destroy(const void *in, const void *out,
+				 const void *file)
+{
+	const struct kfd_ioctl_destroy_queue_args *i = in;
+
+	kfree(ng_remove(NG_QUEUE, file, i->queue_id));
+}
+
+#define DRM_HOOK(sym, type, fn) \
+	{ .symbol = sym, .data_arg = 1, .file_arg = 2, \
+	  .in_size = sizeof(type), .on_ok = fn }
+#define KFD_HOOK(sym, type, fn) \
+	{ .symbol = sym, .data_arg = 2, .file_arg = 0, \
+	  .in_size = sizeof(type), .on_ok = fn }
+
+static struct ng_hook ng_hooks[] = {
+	DRM_HOOK("amdgpu_gem_create_ioctl", union drm_amdgpu_gem_create,
+		 on_gem_create),
+	DRM_HOOK("drm_gem_close_ioctl", struct drm_gem_close, on_gem_close),
+	DRM_HOOK("amdgpu_gem_va_ioctl", struct drm_amdgpu_gem_va, on_gem_va),
+	DRM_HOOK("amdgpu_ctx_ioctl", union drm_amdgpu_ctx, on_ctx),
+	KFD_HOOK("kfd_ioctl_alloc_memory_of_gpu",
+		 struct kfd_ioctl_alloc_memory_of_gpu_args, on_kfd_alloc),
+	KFD_HOOK("kfd_ioctl_free_memory_of_gpu",
+		 struct kfd_ioctl_free_memory_of_gpu_args, on_kfd_free),
+	KFD_HOOK("kfd_ioctl_create_queue",
+		 struct kfd_ioctl_create_queue_args, on_kfd_queue_create),
+	KFD_HOOK("kfd_ioctl_destroy_queue",
+		 struct kfd_ioctl_destroy_queue_args, on_kfd_queue_destroy),
+};
+
+/* ---------- attach point C: GPU scheduler (graphics jobs) ---------- */
+
+/* drm_sched_job_arm(job) sets job->sched and job->s_fence's seqno, so
+ * read them on return. For an AMDGPU_CS submission this runs inside the
+ * ioctl, i.e. as the submitting process. */
