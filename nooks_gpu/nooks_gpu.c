@@ -350,3 +350,11 @@ static struct ng_hook ng_hooks[] = {
 /* drm_sched_job_arm(job) sets job->sched and job->s_fence's seqno, so
  * read them on return. For an AMDGPU_CS submission this runs inside the
  * ioctl, i.e. as the submitting process. */
+static int arm_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
+{
+	*(struct drm_sched_job **)ri->data =
+		(void *)regs_get_kernel_argument(regs, 0);
+	return 0;
+}
+
+static atomic64_t arm_hits = ATOMIC64_INIT(0);
