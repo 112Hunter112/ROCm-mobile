@@ -358,3 +358,27 @@ static int arm_entry(struct kretprobe_instance *ri, struct pt_regs *regs)
 }
 
 static atomic64_t arm_hits = ATOMIC64_INIT(0);
+
+static int arm_return(struct kretprobe_instance *ri, struct pt_regs *regs)
+{
+	struct drm_sched_job *job = *(struct drm_sched_job **)ri->data;
+
+	atomic64_inc(&arm_hits);
+	if (current->flags & PF_KTHREAD)	/* driver-internal work */
+		return 0;
+	ng_add(NG_JOB, NULL, (u64)(uintptr_t)job->s_fence, 0, 0, 0,
+	       job->sched ? job->sched->name : "?");
+	return 0;
+}
+
+static struct kretprobe arm_rp = {
+	.kp.symbol_name = "drm_sched_job_arm",
+	.entry_handler = arm_entry,
+	.handler = arm_return,
+	.data_size = sizeof(struct drm_sched_job *),
+	.maxactive = 64,
+};
+
+/* drm_sched_fence_finished(fence, result) may run in interrupt context
+ * (fence callback), where `current` is meaningless. We match by fence
+ * pointer, recorded when the job was armed. */
