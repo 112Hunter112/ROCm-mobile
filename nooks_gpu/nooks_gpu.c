@@ -382,3 +382,26 @@ static struct kretprobe arm_rp = {
 /* drm_sched_fence_finished(fence, result) may run in interrupt context
  * (fence callback), where `current` is meaningless. We match by fence
  * pointer, recorded when the job was armed. */
+static int fin_pre(struct kprobe *p, struct pt_regs *regs)
+{
+	u64 fence = (u64)regs_get_kernel_argument(regs, 0);
+	int result = (int)regs_get_kernel_argument(regs, 1);
+	struct ng_obj *o = ng_remove(NG_JOB, NULL, fence);
+
+	if (o) {
+		atomic64_inc(result ? &ng_jobs_err : &ng_jobs_done);
+		kfree(o);
+	}
+	return 0;
+}
+
+static struct kprobe fin_kp = {
+	.symbol_name = "drm_sched_fence_finished",
+	.pre_handler = fin_pre,
+};
+
+/* ---------- teardown: the open file is going away ---------- */
+
+/* amdgpu_driver_postclose_kms(dev, drm_file): last close of a render
+ * node file. The kernel frees every handle, mapping and context of that
+ * file without any ioctl, so we drop them all. */
