@@ -413,3 +413,36 @@ static int postclose_pre(struct kprobe *p, struct pt_regs *regs)
 }
 
 /* kfd_release(inode, file): last close of /dev/kfd for this file. */
+static int kfd_release_pre(struct kprobe *p, struct pt_regs *regs)
+{
+	ng_remove_where((void *)regs_get_kernel_argument(regs, 1),
+			-1, NULL, 0, 0);
+	return 0;
+}
+
+static struct kprobe postclose_kp = {
+	.symbol_name = "amdgpu_driver_postclose_kms",
+	.pre_handler = postclose_pre,
+};
+
+static struct kprobe kfd_release_kp = {
+	.symbol_name = "kfd_release",
+	.pre_handler = kfd_release_pre,
+};
+
+static struct kprobe *ng_kprobes[] = {
+	&fin_kp, &postclose_kp, &kfd_release_kp,
+};
+static bool ng_kp_ok[ARRAY_SIZE(ng_kprobes)];
+static bool arm_ok;
+
+/* ---------- debugfs ---------- */
+
+struct ng_sum {
+	pid_t tgid;
+	char comm[TASK_COMM_LEN];
+	u64 n[NG_NKINDS];
+	u64 vram, gtt;
+};
+
+#define NG_MAX_PROCS 64
