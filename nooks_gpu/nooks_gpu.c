@@ -405,3 +405,11 @@ static struct kprobe fin_kp = {
 /* amdgpu_driver_postclose_kms(dev, drm_file): last close of a render
  * node file. The kernel frees every handle, mapping and context of that
  * file without any ioctl, so we drop them all. */
+static int postclose_pre(struct kprobe *p, struct pt_regs *regs)
+{
+	ng_remove_where((void *)regs_get_kernel_argument(regs, 1),
+			-1, NULL, 0, 0);
+	return 0;
+}
+
+/* kfd_release(inode, file): last close of /dev/kfd for this file. */
