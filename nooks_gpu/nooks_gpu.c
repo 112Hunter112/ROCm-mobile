@@ -499,3 +499,22 @@ static int summary_show(struct seq_file *m, void *v)
 	return 0;
 }
 DEFINE_SHOW_ATTRIBUTE(summary);
+
+static int objects_show(struct seq_file *m, void *v)
+{
+	struct ng_obj *o;
+	unsigned long flags;
+	u64 now = ktime_get_ns();
+	int bkt;
+
+	seq_puts(m, "kind     tgid    comm             key                a                  b                  c                  age_ms\n");
+	spin_lock_irqsave(&ng_lock, flags);
+	hash_for_each(ng_table, bkt, o, node)
+		seq_printf(m, "%-8s %-7d %-16s 0x%-16llx 0x%-16llx 0x%-16llx 0x%-16llx %llu %s\n",
+			   ng_kind_name[o->kind], o->tgid, o->comm, o->key,
+			   o->a, o->b, o->c, (now - o->t_ns) / NSEC_PER_MSEC,
+			   o->ring);
+	spin_unlock_irqrestore(&ng_lock, flags);
+	return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(objects);
