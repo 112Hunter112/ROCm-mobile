@@ -446,3 +446,56 @@ struct ng_sum {
 };
 
 #define NG_MAX_PROCS 64
+
+static int summary_show(struct seq_file *m, void *v)
+{
+	struct ng_sum *sum;
+	struct ng_obj *o;
+	unsigned long flags;
+	int bkt, i, n = 0;
+
+	sum = kcalloc(NG_MAX_PROCS, sizeof(*sum), GFP_KERNEL);
+	if (!sum)
+		return -ENOMEM;
+
+	spin_lock_irqsave(&ng_lock, flags);
+	hash_for_each(ng_table, bkt, o, node) {
+		for (i = 0; i < n && sum[i].tgid != o->tgid; i++)
+			;
+		if (i == n) {
+			if (n == NG_MAX_PROCS)
+				continue;
+			sum[n].tgid = o->tgid;
+			memcpy(sum[n].comm, o->comm, TASK_COMM_LEN);
+			n++;
+		}
+		sum[i].n[o->kind]++;
+		if (o->kind == NG_BUF_DRM) {
+			if (o->b & AMDGPU_GEM_DOMAIN_VRAM)
+				sum[i].vram += o->a;
+			else if (o->b & AMDGPU_GEM_DOMAIN_GTT)
+				sum[i].gtt += o->a;
+		} else if (o->kind == NG_BUF_KFD) {
+			if (o->b & KFD_IOC_ALLOC_MEM_FLAGS_VRAM)
+				sum[i].vram += o->a;
+			else if (o->b & KFD_IOC_ALLOC_MEM_FLAGS_GTT)
+				sum[i].gtt += o->a;
+		}
+	}
+	spin_unlock_irqrestore(&ng_lock, flags);
+
+	seq_printf(m, "%-7s %-16s %6s %6s %9s %8s %5s %5s %6s %8s\n",
+		   "tgid", "comm", "bufD", "bufK", "vram_MiB", "gtt_MiB",
+		   "maps", "ctxs", "queues", "inflight");
+	for (i = 0; i < n; i++)
+		seq_printf(m,
+			   "%-7d %-16s %6llu %6llu %9llu %8llu %5llu %5llu %6llu %8llu\n",
+			   sum[i].tgid, sum[i].comm, sum[i].n[NG_BUF_DRM],
+			   sum[i].n[NG_BUF_KFD], sum[i].vram >> 20,
+			   sum[i].gtt >> 20, sum[i].n[NG_MAP],
+			   sum[i].n[NG_CTX], sum[i].n[NG_QUEUE],
+			   sum[i].n[NG_JOB]);
+	kfree(sum);
+	return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(summary);
