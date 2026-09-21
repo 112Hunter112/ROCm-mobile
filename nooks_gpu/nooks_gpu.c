@@ -518,3 +518,30 @@ static int objects_show(struct seq_file *m, void *v)
 	return 0;
 }
 DEFINE_SHOW_ATTRIBUTE(objects);
+
+static int stats_show(struct seq_file *m, void *v)
+{
+	int i;
+
+	seq_puts(m, "hook                              registered  hits      nmissed\n");
+	for (i = 0; i < ARRAY_SIZE(ng_hooks); i++)
+		seq_printf(m, "%-33s %-11s %-9lld %d\n", ng_hooks[i].symbol,
+			   ng_hooks[i].registered ? "yes" : "NO",
+			   atomic64_read(&ng_hooks[i].hits),
+			   ng_hooks[i].rp.nmissed);
+	seq_printf(m, "%-33s %-11s %-9lld %d\n", "drm_sched_job_arm",
+		   arm_ok ? "yes" : "NO", atomic64_read(&arm_hits),
+		   arm_rp.nmissed);
+	for (i = 0; i < ARRAY_SIZE(ng_kprobes); i++)
+		seq_printf(m, "%-33s %-11s %-9s %lu\n", ng_kprobes[i]->symbol_name,
+			   ng_kp_ok[i] ? "yes" : "NO", "-", ng_kprobes[i]->nmissed);
+	seq_printf(m, "objects=%d dropped=%lld jobs_done=%lld jobs_err=%lld\n",
+		   atomic_read(&ng_nobjs), atomic64_read(&ng_dropped),
+		   atomic64_read(&ng_jobs_done), atomic64_read(&ng_jobs_err));
+	return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(stats);
+
+/* ---------- load / unload ---------- */
+
+static struct dentry *ng_dir;
