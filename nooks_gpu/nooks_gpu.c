@@ -545,3 +545,43 @@ DEFINE_SHOW_ATTRIBUTE(stats);
 /* ---------- load / unload ---------- */
 
 static struct dentry *ng_dir;
+
+static int __init ng_init(void)
+{
+	int i, r, ok = 0;
+
+	for (i = 0; i < ARRAY_SIZE(ng_hooks); i++) {
+		struct ng_hook *h = &ng_hooks[i];
+
+		h->rp.kp.symbol_name = h->symbol;
+		h->rp.entry_handler = ng_entry;
+		h->rp.handler = ng_return;
+		h->rp.data_size = sizeof(struct ng_saved);
+		h->rp.maxactive = 64;	/* ioctls can sleep while "active" */
+		r = register_kretprobe(&h->rp);
+		h->registered = (r == 0);
+		if (r)
+			pr_warn("nooks_gpu: %s not hooked (%d)\n", h->symbol, r);
+		else
+			ok++;
+	}
+	arm_ok = register_kretprobe(&arm_rp) == 0;
+	for (i = 0; i < ARRAY_SIZE(ng_kprobes); i++) {
+		ng_kp_ok[i] = register_kprobe(ng_kprobes[i]) == 0;
+		if (!ng_kp_ok[i])
+			pr_warn("nooks_gpu: %s not hooked\n",
+				ng_kprobes[i]->symbol_name);
+	}
+	if (!ok && !arm_ok) {
+		pr_err("nooks_gpu: nothing hooked; is amdgpu loaded?\n");
+		return -ENOENT;
+	}
+
+	ng_dir = debugfs_create_dir("nooks_gpu", NULL);
+	debugfs_create_file("summary", 0400, ng_dir, NULL, &summary_fops);
+	debugfs_create_file("objects", 0400, ng_dir, NULL, &objects_fops);
+	debugfs_create_file("stats", 0400, ng_dir, NULL, &stats_fops);
+	pr_info("nooks_gpu: loaded, %d/%zu ioctl hooks\n", ok,
+		ARRAY_SIZE(ng_hooks));
+	return 0;
+}
