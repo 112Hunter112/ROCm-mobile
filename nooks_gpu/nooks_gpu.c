@@ -585,3 +585,32 @@ static int __init ng_init(void)
 		ARRAY_SIZE(ng_hooks));
 	return 0;
 }
+
+static void __exit ng_exit(void)
+{
+	struct ng_obj *o;
+	struct hlist_node *tmp;
+	int i, bkt;
+
+	debugfs_remove_recursive(ng_dir);
+	/* unregistering waits until no handler is still running */
+	for (i = 0; i < ARRAY_SIZE(ng_hooks); i++)
+		if (ng_hooks[i].registered)
+			unregister_kretprobe(&ng_hooks[i].rp);
+	if (arm_ok)
+		unregister_kretprobe(&arm_rp);
+	for (i = 0; i < ARRAY_SIZE(ng_kprobes); i++)
+		if (ng_kp_ok[i])
+			unregister_kprobe(ng_kprobes[i]);
+
+	hash_for_each_safe(ng_table, bkt, tmp, o, node) {
+		hash_del(&o->node);
+		kfree(o);
+	}
+	pr_info("nooks_gpu: unloaded\n");
+}
+
+module_init(ng_init);
+module_exit(ng_exit);
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("Per-process amdgpu state tracker (Nooks-GPU)");
