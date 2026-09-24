@@ -30,3 +30,13 @@ kretprobe:kfd_ioctl_create_queue /@q[tid]/ {
   }
   delete(@q[tid]);
 }
+
+/* A: DRM buffers (graphics). gem_create's args are a union whose output
+ * handle overwrites the input size, so save the size at entry. */
+kprobe:amdgpu_gem_create_ioctl {
+  @gsize[tid] = *(uint64 *)arg1;      /* in.bo_size is the first field */
+}
+kretprobe:amdgpu_gem_create_ioctl /@gsize[tid]/ {
+  if (retval == 0) { @drm_bytes[comm, pid] = sum(@gsize[tid]); }
+  delete(@gsize[tid]);
+}
