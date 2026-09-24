@@ -19,3 +19,14 @@ kretprobe:kfd_ioctl_alloc_memory_of_gpu /@alloc[tid]/ {
   }
   delete(@alloc[tid]);
 }
+
+/* B: KFD queues */
+kprobe:kfd_ioctl_create_queue { @q[tid] = arg2; }
+kretprobe:kfd_ioctl_create_queue /@q[tid]/ {
+  $q = (struct kfd_ioctl_create_queue_args *)@q[tid];
+  if (retval == 0) {
+    printf("%-14s %6d QUEUE      id=%u type=%u ring=%u\n",
+           comm, pid, $q->queue_id, $q->queue_type, $q->ring_size);
+  }
+  delete(@q[tid]);
+}
