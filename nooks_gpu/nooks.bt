@@ -7,3 +7,15 @@
 #include <linux/kfd_ioctl.h>
 
 BEGIN { printf("tracing amdgpu/KFD... Ctrl-C to stop\n"); }
+
+/* A: KFD memory (compute). The struct is not a union: read on return. */
+kprobe:kfd_ioctl_alloc_memory_of_gpu { @alloc[tid] = arg2; }
+kretprobe:kfd_ioctl_alloc_memory_of_gpu /@alloc[tid]/ {
+  $a = (struct kfd_ioctl_alloc_memory_of_gpu_args *)@alloc[tid];
+  if (retval == 0) {
+    printf("%-14s %6d KFD_ALLOC  va=0x%llx size=%llu KiB flags=0x%x\n",
+           comm, pid, $a->va_addr, $a->size >> 10, $a->flags);
+    @kfd_bytes[comm, pid] = sum($a->size);
+  }
+  delete(@alloc[tid]);
+}
