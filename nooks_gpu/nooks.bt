@@ -1,0 +1,9 @@
+#!/usr/bin/env bpftrace
+/*
+ * nooks.bt: the Nooks-GPU hooks as a bpftrace prototype.
+ * Run:  sudo bpftrace nooks.bt     (then start JAX / PyTorch / vkcube)
+ * pid = process ID (tgid), tid = thread ID.
+ */
+#include <linux/kfd_ioctl.h>
+
+BEGIN { printf("tracing amdgpu/KFD... Ctrl-C to stop\n"); }
