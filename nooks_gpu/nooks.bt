@@ -40,3 +40,13 @@ kretprobe:amdgpu_gem_create_ioctl /@gsize[tid]/ {
   if (retval == 0) { @drm_bytes[comm, pid] = sum(@gsize[tid]); }
   delete(@gsize[tid]);
 }
+
+/* C: in-flight graphics jobs */
+kprobe:amdgpu_cs_ioctl          { @submits[comm, pid] = count(); }
+kprobe:drm_sched_fence_finished { @finished = count(); }
+
+interval:s:5 {
+  print(@submits); print(@kfd_bytes); print(@drm_bytes); print(@finished);
+}
+
+END { clear(@alloc); clear(@q); clear(@gsize); }
