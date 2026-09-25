@@ -32,3 +32,16 @@ PEAK_FP16 = 2 * PEAK_FP32   # RDNA2 packed math: 2 fp16 per lane. No matrix core
 def sync():
     if DEV == "cuda":
         torch.cuda.synchronize()
+
+
+def timeit(fn, iters=20, warmup=3):
+    """Average seconds per call. GPU work is async: launch returns at once,
+    so we must synchronize before reading the clock, or we time nothing."""
+    for _ in range(warmup):
+        fn()
+    sync()
+    t = time.perf_counter()
+    for _ in range(iters):
+        fn()
+    sync()
+    return (time.perf_counter() - t) / iters
