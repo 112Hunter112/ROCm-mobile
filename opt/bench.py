@@ -27,3 +27,8 @@ DEV = "cuda" if torch.cuda.is_available() else "cpu"   # ROCm shows up as "cuda"
 PEAK_BW = 384e9        # 192-bit bus x 16 Gbps GDDR6 = 384 GB/s
 PEAK_FP32 = 11.8e12    # 40 CUs x 64 lanes x 2 (FMA) x ~2.3 GHz
 PEAK_FP16 = 2 * PEAK_FP32   # RDNA2 packed math: 2 fp16 per lane. No matrix cores.
+
+
+def sync():
+    if DEV == "cuda":
+        torch.cuda.synchronize()
