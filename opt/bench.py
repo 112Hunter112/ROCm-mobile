@@ -45,3 +45,10 @@ def timeit(fn, iters=20, warmup=3):
         fn()
     sync()
     return (time.perf_counter() - t) / iters
+
+
+def hdr(title):
+    print(f"\n=== {title} " + "=" * max(0, 60 - len(title)))
+
+
+# ---------------------------------------------------------------- info
