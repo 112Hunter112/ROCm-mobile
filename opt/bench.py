@@ -52,3 +52,20 @@ def hdr(title):
 
 
 # ---------------------------------------------------------------- info
+def exp_info(a):
+    hdr("info")
+    print("torch", torch.__version__, "| hip", getattr(torch.version, "hip", None))
+    if DEV == "cpu":
+        print("NO GPU visible. Check HSA_OVERRIDE_GFX_VERSION and groups.")
+        return
+    for i in range(torch.cuda.device_count()):
+        p = torch.cuda.get_device_properties(i)
+        print(f"[{i}] {p.name}  arch={getattr(p, 'gcnArchName', '?')}  "
+              f"vram={p.total_memory / 2**30:.1f} GiB  CUs={p.multi_processor_count}")
+    print(f"ballpark peaks: {PEAK_BW / 1e9:.0f} GB/s, "
+          f"{PEAK_FP32 / 1e12:.1f} TFLOPS fp32, {PEAK_FP16 / 1e12:.1f} TFLOPS fp16")
+    print(f"ridge point fp16 = {PEAK_FP16 / PEAK_BW:.0f} FLOP/byte "
+          "(below this you are memory-bound)")
+
+
+# ---------------------------------------------------------------- bandwidth
