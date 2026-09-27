@@ -69,3 +69,29 @@ def exp_info(a):
 
 
 # ---------------------------------------------------------------- bandwidth
+def exp_bw(a):
+    hdr("bw: device copy bandwidth vs size")
+    print("A copy reads N bytes and writes N bytes, so traffic = 2N.")
+    print(f"{'size':>9} {'GB/s':>8}  note")
+    for mib in [1, 4, 16, 32, 64, 128, 256, 1024]:
+        n = mib * 2**20
+        x = torch.empty(n, dtype=torch.uint8, device=DEV)
+        y = torch.empty_like(x)
+        t = timeit(lambda: y.copy_(x), iters=50)
+        gbs = 2 * n / t / 1e9
+        note = "fits in 96 MB Infinity Cache" if 2 * mib <= 96 else "VRAM (GDDR6)"
+        print(f"{mib:>6} MiB {gbs:>8.0f}  {note}")
+        del x, y
+    if DEV == "cuda":
+        hdr("bw: host -> device over PCIe")
+        n = 256 * 2**20
+        for pinned in (False, True):
+            h = torch.empty(n, dtype=torch.uint8).pin_memory() if pinned \
+                else torch.empty(n, dtype=torch.uint8)
+            d = torch.empty(n, dtype=torch.uint8, device=DEV)
+            t = timeit(lambda: d.copy_(h, non_blocking=True), iters=10)
+            print(f"{'pinned' if pinned else 'pageable':>9}: {n / t / 1e9:6.1f} GB/s")
+        print("pageable memory is first copied into a pinned bounce buffer, so it is slower.")
+
+
+# ---------------------------------------------------------------- roofline
