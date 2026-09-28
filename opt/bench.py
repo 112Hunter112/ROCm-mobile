@@ -95,3 +95,28 @@ def exp_bw(a):
 
 
 # ---------------------------------------------------------------- roofline
+def exp_roofline(a):
+    hdr("roofline: square matmul C = A @ B")
+    print("FLOPs = 2N^3. Bytes (min) = 3 N^2 x elt. Intensity = FLOPs / bytes.")
+    for dt, peak in ((torch.float32, PEAK_FP32), (torch.float16, PEAK_FP16)):
+        print(f"\n{str(dt):>15} {'N':>6} {'FLOP/B':>8} {'TFLOPS':>8} {'%peak':>6}")
+        for n in [128, 256, 512, 1024, 2048, 4096]:
+            A = torch.randn(n, n, device=DEV, dtype=dt)
+            B = torch.randn(n, n, device=DEV, dtype=dt)
+            t = timeit(lambda: A @ B)
+            flops = 2 * n ** 3
+            ai = flops / (3 * n * n * A.element_size())
+            tf = flops / t / 1e12
+            print(f"{'':>15} {n:>6} {ai:>8.0f} {tf:>8.2f} {100 * tf * 1e12 / peak:>5.0f}%")
+    hdr("roofline: matrix-VECTOR (this is LLM decode at batch 1)")
+    n = 8192
+    W = torch.randn(n, n, device=DEV, dtype=torch.float16)
+    x = torch.randn(n, 1, device=DEV, dtype=torch.float16)
+    t = timeit(lambda: W @ x, iters=50)
+    print(f"W {n}x{n} fp16 = {W.numel() * 2 / 2**20:.0f} MiB. Intensity ~1 FLOP/byte.")
+    print(f"time {t * 1e6:.0f} us -> {W.numel() * 2 / t / 1e9:.0f} GB/s of weights streamed, "
+          f"{2 * n * n / t / 1e12:.3f} TFLOPS")
+    print("GB/s near peak bandwidth and TFLOPS tiny: memory-bound. The ALUs wait on DRAM.")
+
+
+# ---------------------------------------------------------------- batching
