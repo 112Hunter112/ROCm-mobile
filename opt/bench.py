@@ -120,3 +120,21 @@ def exp_roofline(a):
 
 
 # ---------------------------------------------------------------- batching
+def exp_batch(a):
+    hdr("batch: one weight matrix, B tokens at once  (Y = W @ X)")
+    n = 4096
+    W = torch.randn(n, n, device=DEV, dtype=torch.float16)
+    print(f"W is {W.numel() * 2 / 2**20:.0f} MiB fp16. Each call must read all of W once.")
+    print(f"{'B':>5} {'us/call':>9} {'us/token':>9} {'TFLOPS':>8}")
+    base = None
+    for b in [1, 2, 4, 8, 16, 32, 64, 128, 256, 512]:
+        X = torch.randn(n, b, device=DEV, dtype=torch.float16)
+        t = timeit(lambda: W @ X, iters=50)
+        base = base or t
+        print(f"{b:>5} {t * 1e6:>9.0f} {t * 1e6 / b:>9.1f} {2 * n * n * b / t / 1e12:>8.2f}")
+    print("Time per call stays almost flat while B is small: reading W dominates,")
+    print("so extra tokens ride along for free. Once B passes the ridge point the")
+    print("call becomes compute-bound and time grows with B. That knee is the best batch.")
+
+
+# ---------------------------------------------------------------- launch overhead
