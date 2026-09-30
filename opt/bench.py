@@ -138,3 +138,36 @@ def exp_batch(a):
 
 
 # ---------------------------------------------------------------- launch overhead
+def exp_launch(a):
+    hdr("launch: many tiny kernels")
+    if DEV == "cpu":
+        print("needs a GPU")
+        return
+    x = torch.zeros(1024, device=DEV)
+    k = 200
+
+    def many():
+        for _ in range(k):
+            x.add_(1)
+
+    t = timeit(many, iters=10)
+    print(f"{k} tiny adds: {t * 1e6 / k:.1f} us per kernel (the work itself is ~nothing)")
+    print("That is pure launch cost: build a packet, write it to the user-mode queue,")
+    print("ring the doorbell. No syscall (Nooks saw zero per-launch ioctls), but still µs.")
+
+    g = torch.cuda.CUDAGraph()
+    s = torch.cuda.Stream()
+    s.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(s):
+        many()                       # warm up on a side stream before capture
+    torch.cuda.current_stream().wait_stream(s)
+    with torch.cuda.graph(g):
+        many()
+    t2 = timeit(g.replay, iters=10)
+    print(f"same {k} adds as one HIP graph: {t2 * 1e6 / k:.1f} us per kernel "
+          f"({t / t2:.1f}x faster)")
+    print("A graph records the launches once and replays them with one submit.")
+    print("This is why decode loops (hundreds of small kernels per token) use graphs.")
+
+
+# ---------------------------------------------------------------- allocator
