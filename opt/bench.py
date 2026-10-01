@@ -171,3 +171,30 @@ def exp_launch(a):
 
 
 # ---------------------------------------------------------------- allocator
+def exp_alloc(a):
+    hdr("alloc: PyTorch caching allocator")
+    if DEV == "cpu":
+        print("needs a GPU")
+        return
+    torch.cuda.empty_cache()
+    mb = lambda v: f"{v / 2**20:7.0f} MiB"
+    print("allocated = tensors alive. reserved = memory PyTorch holds from the driver.")
+    print("start          alloc", mb(torch.cuda.memory_allocated()),
+          " reserved", mb(torch.cuda.memory_reserved()))
+    xs = [torch.empty(64 * 2**20, dtype=torch.uint8, device=DEV) for _ in range(8)]
+    print("8 x 64 MiB     alloc", mb(torch.cuda.memory_allocated()),
+          " reserved", mb(torch.cuda.memory_reserved()))
+    del xs
+    print("after del      alloc", mb(torch.cuda.memory_allocated()),
+          " reserved", mb(torch.cuda.memory_reserved()), " <- kept for reuse")
+    ys = [torch.empty(64 * 2**20, dtype=torch.uint8, device=DEV) for _ in range(8)]
+    print("re-alloc 8x    alloc", mb(torch.cuda.memory_allocated()),
+          " reserved", mb(torch.cuda.memory_reserved()), " <- no new driver calls")
+    del ys
+    torch.cuda.empty_cache()
+    print("empty_cache    alloc", mb(torch.cuda.memory_allocated()),
+          " reserved", mb(torch.cuda.memory_reserved()), " <- returned to driver")
+    print("Nooks view: KFD_ALLOC fires only when 'reserved' grows, not per tensor.")
+
+
+# ---------------------------------------------------------------- real LLM
