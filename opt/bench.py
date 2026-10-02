@@ -198,3 +198,68 @@ def exp_alloc(a):
 
 
 # ---------------------------------------------------------------- real LLM
+def exp_llm(a):
+    hdr(f"llm: {a.model}")
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    tok = AutoTokenizer.from_pretrained(a.model)
+    tok.padding_side = "left"                 # decoder-only models pad on the left
+    if tok.pad_token is None:
+        tok.pad_token = tok.eos_token
+    prompt = "Summarize the duties of a party in civil discovery:"
+    new = a.tokens
+
+    for dt in (torch.float16, torch.float32):
+        try:                                  # newer transformers: dtype=
+            model = AutoModelForCausalLM.from_pretrained(a.model, dtype=dt)
+        except TypeError:                     # older: torch_dtype=
+            model = AutoModelForCausalLM.from_pretrained(a.model, torch_dtype=dt)
+        model = model.to(DEV).eval()
+        wbytes = sum(p.numel() * p.element_size() for p in model.parameters())
+        bound = PEAK_BW / wbytes
+        print(f"\n{str(dt)}: weights {wbytes / 2**30:.2f} GiB -> bandwidth bound "
+              f"~{bound:.0f} steps/s at batch 1 (every token re-reads all weights)")
+        print(f"{'batch':>6} {'s':>7} {'tok/s total':>12} {'tok/s/user':>11} {'steps/s':>8}")
+        for b in [1, 4, 16, 32]:
+            enc = tok([prompt] * b, return_tensors="pt", padding=True).to(DEV)
+            gen = lambda: model.generate(**enc, max_new_tokens=new, min_new_tokens=new,
+                                         do_sample=False, pad_token_id=tok.pad_token_id)
+            with torch.no_grad():
+                gen()                         # warm-up: kernels, allocator, caches
+                sync()
+                t = time.perf_counter()
+                gen()
+                sync()
+                t = time.perf_counter() - t
+            print(f"{b:>6} {t:>7.2f} {b * new / t:>12.0f} {new / t:>11.1f} {new / t:>8.1f}")
+        if DEV == "cuda":
+            print(f"peak VRAM {torch.cuda.max_memory_allocated() / 2**30:.2f} GiB")
+        del model
+        if DEV == "cuda":
+            torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats()
+    print("\nRead it like this: steps/s is well under the bound (Python + launch overhead")
+    print("in HF generate). Total tok/s grows almost linearly with batch while per-user")
+    print("speed barely drops: decode is memory-bound. fp32 doubles weight bytes and")
+    print("roughly halves speed. Quantizing to int8/int4 cuts bytes again; vLLM adds")
+    print("continuous batching, paged KV cache and graphs to close the gap to the bound.")
+
+
+EXPS = {"info": exp_info, "bw": exp_bw, "roofline": exp_roofline, "batch": exp_batch,
+        "launch": exp_launch, "alloc": exp_alloc, "llm": exp_llm}
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("exp", choices=list(EXPS) + ["all"])
+    ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
+    ap.add_argument("--tokens", type=int, default=64)
+    ap.add_argument("--pause", action="store_true",
+                    help="wait for Enter at the end (read Nooks debugfs meanwhile)")
+    a = ap.parse_args()
+    for name in (EXPS if a.exp == "all" else [a.exp]):
+        if name == "llm" and a.exp == "all":
+            continue                          # run llm on its own: it downloads a model
+        EXPS[name](a)
+    if a.pause:
+        input("\npaused: in another terminal run "
+              "`sudo cat /sys/kernel/debug/nooks_gpu/summary`, then press Enter ")
