@@ -33,3 +33,9 @@ def sync():
 
 
 # ---------------------------------------------------------------- int8 weights
+class Int8Linear(nn.Module):
+    """Weight-only int8: each output row keeps int8 values plus one fp16 scale.
+    w_int8 = round(w / scale), scale = max|row| / 127. Memory per weight: 1 byte.
+    The forward pass here dequantizes in plain PyTorch, so it materializes an
+    fp16 copy every call. That saves memory but NOT time. Real speedups need a
+    fused kernel that reads int8 straight from VRAM (llama.cpp, vLLM, Marlin)."""
