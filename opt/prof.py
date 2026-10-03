@@ -41,3 +41,45 @@ def main():
         model = AutoModelForCausalLM.from_pretrained(a.model, torch_dtype=dt)
     model = model.to(DEV).eval()
     ids = torch.randint(10, min(model.config.vocab_size, 30000), (a.batch, a.prompt_len), device=DEV)
+
+    def decode(n):
+        with torch.no_grad():
+            out = model(input_ids=ids, use_cache=True)          # prefill
+            pkv, nxt = out.past_key_values, out.logits[:, -1:].argmax(-1)
+            sync()
+            t = time.perf_counter()
+            for _ in range(n):                                  # decode, one token at a time
+                out = model(input_ids=nxt, past_key_values=pkv, use_cache=True)
+                pkv, nxt = out.past_key_values, out.logits[:, -1:].argmax(-1)
+            sync()
+            return (time.perf_counter() - t) / n
+
+    decode(4)                                                   # warm-up
+    acts = [ProfilerActivity.CPU] + ([ProfilerActivity.CUDA] if DEV == "cuda" else [])
+    with profile(activities=acts) as prof:
+        step = decode(a.steps)
+
+    # kernels = events that ran on the device (ROCm reports them as "CUDA")
+    kern = [e for e in prof.events()
+            if str(getattr(e, "device_type", "")).endswith(("CUDA", "PrivateUse1"))]
+    gpu_us = sum(e.device_time if hasattr(e, "device_time") else e.cuda_time for e in kern)
+    per = max(a.steps, 1)
+    print(f"\n{a.model} | batch {a.batch} | {DEV}")
+    print(f"wall time per decode step : {step * 1e3:8.2f} ms   (profiler adds some overhead)")
+    if kern:
+        # the profile also contains the prefill; subtract by counting only the steps' share
+        print(f"GPU kernels in profile    : {len(kern)}  (~{len(kern) / (per + 1):.0f} per forward pass)")
+        print(f"GPU busy time per step    : {gpu_us / (per + 1) / 1e3:8.2f} ms")
+        print("If GPU busy << wall time, the GPU is idle waiting on Python/launches.")
+
+    try:
+        table = prof.key_averages().table(sort_by="device_time_total", row_limit=15)
+    except Exception:
+        table = prof.key_averages().table(sort_by="cuda_time_total", row_limit=15)
+    print(table)
+    prof.export_chrome_trace("trace.json")
+    print("wrote trace.json -> open at https://ui.perfetto.dev")
+
+
+if __name__ == "__main__":
+    main()
