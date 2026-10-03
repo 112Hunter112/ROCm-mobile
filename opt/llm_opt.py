@@ -25,3 +25,11 @@ from transformers import AutoModelForCausalLM
 
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
 PEAK_BW = 384e9
+
+
+def sync():
+    if DEV == "cuda":
+        torch.cuda.synchronize()
+
+
+# ---------------------------------------------------------------- int8 weights
