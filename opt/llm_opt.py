@@ -39,3 +39,15 @@ class Int8Linear(nn.Module):
     The forward pass here dequantizes in plain PyTorch, so it materializes an
     fp16 copy every call. That saves memory but NOT time. Real speedups need a
     fused kernel that reads int8 straight from VRAM (llama.cpp, vLLM, Marlin)."""
+
+    def __init__(self, lin: nn.Linear):
+        super().__init__()
+        w = lin.weight.data.float()
+        scale = w.abs().amax(dim=1, keepdim=True).clamp(min=1e-8) / 127.0
+        self.register_buffer("w", torch.round(w / scale).to(torch.int8))
+        self.register_buffer("scale", scale.to(lin.weight.dtype))
+        self.bias = lin.bias
+
+    def forward(self, x):
+        y = x @ (self.w.to(x.dtype) * self.scale).t()
+        return y if self.bias is None else y + self.bias
