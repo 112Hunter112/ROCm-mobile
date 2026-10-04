@@ -51,3 +51,13 @@ class Int8Linear(nn.Module):
     def forward(self, x):
         y = x @ (self.w.to(x.dtype) * self.scale).t()
         return y if self.bias is None else y + self.bias
+
+
+def quantize_int8(model):
+    n = 0
+    for name, mod in list(model.named_modules()):
+        for cname, child in list(mod.named_children()):
+            if isinstance(child, nn.Linear) and "lm_head" not in f"{name}.{cname}":
+                setattr(mod, cname, Int8Linear(child))
+                n += 1
+    return n
