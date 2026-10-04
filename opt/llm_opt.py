@@ -81,3 +81,10 @@ def load(model_id, dtype, attn):
     except TypeError:
         m = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=dtype, **kw)
     return m.to(DEV).eval()
+
+
+def weight_bytes(model):
+    tot = 0
+    for t in list(model.parameters()) + list(model.buffers()):
+        tot += t.numel() * t.element_size()
+    return tot
