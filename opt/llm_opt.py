@@ -61,3 +61,23 @@ def quantize_int8(model):
                 setattr(mod, cname, Int8Linear(child))
                 n += 1
     return n
+
+
+# ---------------------------------------------------------------- configs
+# name: (dtype, attention implementation, extra step)
+CONFIGS = {
+    "fp32-eager": (torch.float32, "eager", None),     # baseline: what you get by default
+    "fp16-eager": (torch.float16, "eager", None),     # half the bytes per weight
+    "fp16-sdpa":  (torch.float16, "sdpa", None),      # fused attention kernel
+    "int8-w":     (torch.float16, "sdpa", "int8"),    # 1 byte/weight, naive dequant
+    "compile":    (torch.float16, "sdpa", "compile"), # static KV cache + graphs
+}
+
+
+def load(model_id, dtype, attn):
+    kw = dict(attn_implementation=attn)
+    try:
+        m = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype, **kw)
+    except TypeError:
+        m = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=dtype, **kw)
+    return m.to(DEV).eval()
