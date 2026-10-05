@@ -88,3 +88,16 @@ def weight_bytes(model):
     for t in list(model.parameters()) + list(model.buffers()):
         tot += t.numel() * t.element_size()
     return tot
+
+
+def run_generate(model, ids, new, static=False):
+    kw = dict(max_new_tokens=new, min_new_tokens=new, do_sample=False,
+              pad_token_id=model.config.eos_token_id or 0)
+    if static:
+        kw["cache_implementation"] = "static"
+    sync()
+    t = time.perf_counter()
+    with torch.no_grad():
+        model.generate(input_ids=ids, attention_mask=torch.ones_like(ids), **kw)
+    sync()
+    return time.perf_counter() - t
