@@ -115,3 +115,67 @@ def bench(model, batch, prompt_len, new, vocab, static=False):
     total = run_generate(model, ids, new, static)
     decode = max(total - ttft, 1e-9)
     return ttft, (new - 1) / decode                  # seconds, decode steps per second
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default="Qwen/Qwen2.5-0.5B-Instruct")
+    ap.add_argument("--configs", nargs="+", default=list(CONFIGS), choices=list(CONFIGS))
+    ap.add_argument("--batches", nargs="+", type=int, default=[1, 8, 32])
+    ap.add_argument("--prompt-len", type=int, default=256)
+    ap.add_argument("--tokens", type=int, default=64)
+    a = ap.parse_args()
+
+    name = torch.cuda.get_device_name(0) if DEV == "cuda" else "CPU"
+    rows = []
+    print(f"device {name} | model {a.model} | prompt {a.prompt_len} | new {a.tokens}")
+    print(f"{'config':>11} {'B':>3} {'TTFT ms':>8} {'steps/s':>8} {'tok/s':>8} "
+          f"{'GB/s':>6} {'%roof':>6} {'weights':>8} {'peakVRAM':>9}")
+    for cfg in a.configs:
+        dtype, attn, extra = CONFIGS[cfg]
+        if DEV == "cuda":
+            torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats()
+        try:
+            model = load(a.model, dtype, attn)
+            if extra == "int8":
+                quantize_int8(model)
+                if DEV == "cuda":
+                    torch.cuda.empty_cache()
+            if extra == "compile":
+                model.forward = torch.compile(model.forward, mode="reduce-overhead")
+            wb = weight_bytes(model)
+            for b in a.batches:
+                ttft, sps = bench(model, b, a.prompt_len, a.tokens,
+                                  model.config.vocab_size, static=(extra == "compile"))
+                gbs = wb * sps / 1e9
+                peak = torch.cuda.max_memory_allocated() / 2**30 if DEV == "cuda" else 0
+                row = (cfg, b, ttft * 1e3, sps, sps * b, gbs, 100 * gbs * 1e9 / PEAK_BW,
+                       wb / 2**30, peak)
+                rows.append(row)
+                print(f"{cfg:>11} {b:>3} {row[2]:>8.0f} {sps:>8.1f} {row[4]:>8.0f} "
+                      f"{gbs:>6.0f} {row[6]:>5.0f}% {row[7]:>7.2f}G {peak:>8.2f}G")
+        except Exception as e:                       # e.g. torch.compile unsupported on gfx1030
+            print(f"{cfg:>11} FAILED: {type(e).__name__}: {str(e).splitlines()[0][:90]}")
+            rows.append((cfg, "-", "FAILED", type(e).__name__))
+        finally:
+            model = None
+            if DEV == "cuda":
+                torch.cuda.empty_cache()
+
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results.md")
+    with open(out, "w") as f:
+        f.write(f"# {a.model} on {name}\n\nprompt {a.prompt_len} tokens, "
+                f"{a.tokens} new tokens, greedy. Peak bandwidth assumed {PEAK_BW/1e9:.0f} GB/s.\n\n")
+        f.write("| config | batch | TTFT ms | decode steps/s | tok/s total | GB/s | % roofline "
+                "| weights GiB | peak VRAM GiB |\n|---|---|---|---|---|---|---|---|---|\n")
+        for r in rows:
+            if r[2] == "FAILED":
+                f.write(f"| {r[0]} | - | failed: {r[3]} | | | | | | |\n")
+            else:
+                f.write("| %s | %d | %.0f | %.1f | %.0f | %.0f | %.0f%% | %.2f | %.2f |\n" % r)
+    print(f"\nwrote {out}")
+
+
+if __name__ == "__main__":
+    main()
