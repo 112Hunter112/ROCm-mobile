@@ -101,3 +101,17 @@ def run_generate(model, ids, new, static=False):
         model.generate(input_ids=ids, attention_mask=torch.ones_like(ids), **kw)
     sync()
     return time.perf_counter() - t
+
+
+def bench(model, batch, prompt_len, new, vocab, static=False):
+    g = torch.Generator().manual_seed(0)
+    ids = torch.randint(100, min(vocab, 30000), (batch, prompt_len), generator=g).to(DEV)
+    # warm up with the exact shapes we time: compile/graphs specialize on shape
+    # (static cache length = prompt + new), so a new shape would recompile mid-timing
+    for _ in range(2):
+        run_generate(model, ids, 1, static)
+        run_generate(model, ids, new, static)
+    ttft = run_generate(model, ids, 1, static)       # prefill + 1 token
+    total = run_generate(model, ids, new, static)
+    decode = max(total - ttft, 1e-9)
+    return ttft, (new - 1) / decode                  # seconds, decode steps per second
