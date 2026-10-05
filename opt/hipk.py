@@ -32,3 +32,17 @@ typedef _Float16 h8  __attribute__((ext_vector_type(8)));    // 8 halves  = 16 b
 typedef signed char c16 __attribute__((ext_vector_type(16)));  // 16 int8   = 16 bytes
 
 // Block-wide sum of one float per thread, through shared memory (LDS).
+__device__ float block_sum(float v) {
+    __shared__ float s[256];
+    s[threadIdx.x] = v;
+    __syncthreads();
+    for (int o = blockDim.x / 2; o > 0; o >>= 1) {
+        if (threadIdx.x < o) s[threadIdx.x] += s[threadIdx.x + o];
+        __syncthreads();
+    }
+    return s[0];
+}
+
+// y[row] = sum_k W[row,k] * x[k]. One block per output row.
+// Thread t reads 16 bytes at offset 16*t, so a wavefront's loads are
+// contiguous (coalesced): the memory system serves them in few transactions.
