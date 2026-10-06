@@ -46,3 +46,20 @@ __device__ float block_sum(float v) {
 // y[row] = sum_k W[row,k] * x[k]. One block per output row.
 // Thread t reads 16 bytes at offset 16*t, so a wavefront's loads are
 // contiguous (coalesced): the memory system serves them in few transactions.
+extern "C" __global__ void __launch_bounds__(256)
+gemv_f16(const _Float16* __restrict__ W, const _Float16* __restrict__ x,
+         _Float16* __restrict__ y, int K) {
+    const h8* w = (const h8*)(W + (size_t)blockIdx.x * K);
+    const h8* v = (const h8*)x;
+    float acc = 0.f;
+    for (int i = threadIdx.x; i < K / 8; i += blockDim.x) {
+        h8 a = w[i], b = v[i];
+        #pragma unroll
+        for (int j = 0; j < 8; ++j) acc += (float)a[j] * (float)b[j];
+    }
+    float s = block_sum(acc);
+    if (threadIdx.x == 0) y[blockIdx.x] = (_Float16)s;
+}
+
+// Same, but W is int8 with one fp16 scale per row. We read int8 straight
+// from VRAM (half the bytes of fp16) and dequantize in registers: fused.
