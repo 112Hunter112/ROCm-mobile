@@ -82,3 +82,11 @@ gemv_i8(const signed char* __restrict__ W, const _Float16* __restrict__ scale,
 }
 
 // Tiny kernel for launch counting.
+extern "C" __global__ void add_one(float* p, int n) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) p[i] += 1.f;
+}
+"""
+
+
+# ------------------------------------------------------------ find the libraries
