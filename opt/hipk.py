@@ -96,3 +96,16 @@ def hip_lib_dir():
         if "libamdhip64" in line:
             return os.path.dirname(line.split()[-1])
     raise SystemExit("PyTorch has no HIP runtime loaded. Is this the ROCm build?")
+
+
+def load_libs():
+    d = hip_lib_dir()
+    names = sorted(os.listdir(d))
+    hip = next(n for n in names if n.startswith("libamdhip64.so"))
+    rtc = [n for n in names if n.startswith("libhiprtc.so")]
+    # Same file torch already loaded -> same runtime, same device context.
+    rtc_lib = C.CDLL(os.path.join(d, sorted(rtc)[0])) if rtc else None
+    return C.CDLL(os.path.join(d, hip)), rtc_lib, d
+
+
+HIP, RTC, LIBDIR = None, None, None
