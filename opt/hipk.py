@@ -109,3 +109,12 @@ def load_libs():
 
 
 HIP, RTC, LIBDIR = None, None, None
+
+
+def ck(err, what):
+    if err != 0:
+        HIP.hipGetErrorString.restype = C.c_char_p
+        raise RuntimeError(f"{what} failed: {err} {HIP.hipGetErrorString(err).decode()}")
+
+
+# ------------------------------------------------------------ compile + load
