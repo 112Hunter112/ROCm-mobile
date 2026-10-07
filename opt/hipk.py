@@ -90,3 +90,9 @@ extern "C" __global__ void add_one(float* p, int n) {
 
 
 # ------------------------------------------------------------ find the libraries
+def hip_lib_dir():
+    torch.zeros(1, device="cuda")          # make torch load its HIP runtime
+    for line in open("/proc/self/maps"):
+        if "libamdhip64" in line:
+            return os.path.dirname(line.split()[-1])
+    raise SystemExit("PyTorch has no HIP runtime loaded. Is this the ROCm build?")
