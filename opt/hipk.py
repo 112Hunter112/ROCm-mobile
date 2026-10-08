@@ -164,3 +164,14 @@ def launch(fn, grid, block, *args):
     stream = C.c_void_p(torch.cuda.current_stream().cuda_stream)
     ck(HIP.hipModuleLaunchKernel(fn, grid, 1, 1, block, 1, 1, 0, stream, params, None),
        "hipModuleLaunchKernel")
+
+
+def timeit(f, iters=30, warm=3):
+    for _ in range(warm):
+        f()
+    torch.cuda.synchronize()
+    t = time.perf_counter()
+    for _ in range(iters):
+        f()
+    torch.cuda.synchronize()
+    return (time.perf_counter() - t) / iters
