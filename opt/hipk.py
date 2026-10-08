@@ -149,3 +149,18 @@ def get_fn(mod, name):
     f = C.c_void_p()
     ck(HIP.hipModuleGetFunction(C.byref(f), mod, name.encode()), f"hipModuleGetFunction({name})")
     return f
+
+
+def launch(fn, grid, block, *args):
+    """hipModuleLaunchKernel: build the argument array and enqueue on torch's stream.
+    This is the call that writes a dispatch packet and rings the doorbell."""
+    boxed = []
+    for a in args:
+        if isinstance(a, torch.Tensor):
+            boxed.append(C.c_void_p(a.data_ptr()))
+        else:
+            boxed.append(C.c_int(a))
+    params = (C.c_void_p * len(boxed))(*[C.cast(C.pointer(b), C.c_void_p) for b in boxed])
+    stream = C.c_void_p(torch.cuda.current_stream().cuda_stream)
+    ck(HIP.hipModuleLaunchKernel(fn, grid, 1, 1, block, 1, 1, 0, stream, params, None),
+       "hipModuleLaunchKernel")
