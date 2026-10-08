@@ -118,3 +118,28 @@ def ck(err, what):
 
 
 # ------------------------------------------------------------ compile + load
+def compile_module(src, arch):
+    if RTC is None:
+        raise SystemExit(f"No libhiprtc in {LIBDIR}: run `python hipk.py check` and paste it.")
+    prog = C.c_void_p()
+    ck(RTC.hiprtcCreateProgram(C.byref(prog), src.encode(), b"k.cpp", 0, None, None), "hiprtcCreateProgram")
+    for flag in (f"--offload-arch={arch}", f"--gpu-architecture={arch}"):
+        opts = (C.c_char_p * 2)(flag.encode(), b"-O3")
+        err = RTC.hiprtcCompileProgram(prog, 2, opts)
+        if err == 0:
+            break
+    if err != 0:
+        n = C.c_size_t()
+        RTC.hiprtcGetProgramLogSize(prog, C.byref(n))
+        log = C.create_string_buffer(n.value)
+        RTC.hiprtcGetProgramLog(prog, log)
+        raise RuntimeError("compile failed:\n" + log.value.decode(errors="replace"))
+    n = C.c_size_t()
+    RTC.hiprtcGetCodeSize(prog, C.byref(n))
+    code = C.create_string_buffer(n.value)
+    RTC.hiprtcGetCode(prog, code)
+    RTC.hiprtcDestroyProgram(C.byref(prog))
+    mod = C.c_void_p()
+    ck(HIP.hipModuleLoadData(C.byref(mod), code), "hipModuleLoadData")   # code object -> GPU memory
+    print(f"compiled for {arch}: code object {n.value} bytes, loaded with hipModuleLoadData")
+    return mod
