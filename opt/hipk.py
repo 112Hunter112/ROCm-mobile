@@ -143,3 +143,9 @@ def compile_module(src, arch):
     ck(HIP.hipModuleLoadData(C.byref(mod), code), "hipModuleLoadData")   # code object -> GPU memory
     print(f"compiled for {arch}: code object {n.value} bytes, loaded with hipModuleLoadData")
     return mod
+
+
+def get_fn(mod, name):
+    f = C.c_void_p()
+    ck(HIP.hipModuleGetFunction(C.byref(f), mod, name.encode()), f"hipModuleGetFunction({name})")
+    return f
