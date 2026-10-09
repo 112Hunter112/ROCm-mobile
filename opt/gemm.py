@@ -29,3 +29,13 @@ typedef float f4 __attribute__((ext_vector_type(4)));
 
 // K1: x -> row. Neighbouring threads read A from different rows (stride K) and
 // write C with stride N: every load is its own memory transaction.
+extern "C" __global__ void k1_naive(const float* A, const float* B, float* Cm, int M, int N, int K) {
+    int row = blockIdx.x * 16 + threadIdx.x;
+    int col = blockIdx.y * 16 + threadIdx.y;
+    float s = 0.f;
+    for (int k = 0; k < K; ++k) s += A[IDX(row, k, K)] * B[IDX(k, col, N)];
+    Cm[IDX(row, col, N)] = s;
+}
+
+// K2: x -> col. A wavefront now reads one A value (broadcast) and a contiguous
+// run of B, and writes a contiguous run of C: coalesced.
