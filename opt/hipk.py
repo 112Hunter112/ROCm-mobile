@@ -175,3 +175,11 @@ def timeit(f, iters=30, warm=3):
         f()
     torch.cuda.synchronize()
     return (time.perf_counter() - t) / iters
+
+
+def arch_name():
+    p = torch.cuda.get_device_properties(0)
+    return getattr(p, "gcnArchName", "gfx1030").split(":")[0]
+
+
+# ------------------------------------------------------------ experiments
