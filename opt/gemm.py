@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""
+gemm.py: write a matrix-multiply kernel in HIP C++ and optimize it step by step,
+the same ladder as Simon Boehm's CUDA worklog and seb-v's RDNA3 post, on your GPU.
+
+  K1 naive         one thread per C element, threads walk DOWN rows of A (uncoalesced)
+  K2 coalesced     same math, neighbouring threads take neighbouring columns
+  K3 LDS tiling    16x16 tiles of A and B staged in shared memory (LDS), reused 16x
+  K4 reg 4x4       64x64 block tile, each thread keeps a 4x4 patch of C in registers
+  K5 reg 8x8+vec   128x128 block tile, 8x8 per thread, 16-byte vector loads
+  rocBLAS          torch.matmul, the vendor library
+
+Each step reports TFLOPS, % of peak at the CURRENT clock, registers per thread,
+and correctness against torch. FP32, square N (default 2048: 17 GFLOP per call).
+
+Run:  python gemm.py            python gemm.py --n 1024 --only K4 K5
+"""
+import argparse
+import ctypes as C
+import time
+
+import torch
+
+import hipk                      # reuse: library loading, hiprtc compile, error checks
+
+SRC = r"""
+#define IDX(r, c, ld) ((size_t)(r) * (ld) + (c))
+typedef float f4 __attribute__((ext_vector_type(4)));
+
+// K1: x -> row. Neighbouring threads read A from different rows (stride K) and
+// write C with stride N: every load is its own memory transaction.
