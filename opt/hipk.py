@@ -190,3 +190,9 @@ def exp_check(a):
         if any(s in n for s in ("hiprtc", "comgr", "amdhip", "hsa-runtime")):
             print("  ", n)
     print("device:", torch.cuda.get_device_name(0), "| arch:", arch_name())
+
+
+def setup():
+    global HIP, RTC, LIBDIR
+    HIP, RTC, LIBDIR = load_libs()
+    return compile_module(SRC, arch_name())
