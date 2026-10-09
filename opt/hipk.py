@@ -183,3 +183,10 @@ def arch_name():
 
 
 # ------------------------------------------------------------ experiments
+def exp_check(a):
+    d = hip_lib_dir()
+    print("HIP runtime dir:", d)
+    for n in sorted(os.listdir(d)):
+        if any(s in n for s in ("hiprtc", "comgr", "amdhip", "hsa-runtime")):
+            print("  ", n)
+    print("device:", torch.cuda.get_device_name(0), "| arch:", arch_name())
