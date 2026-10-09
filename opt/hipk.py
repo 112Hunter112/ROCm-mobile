@@ -196,3 +196,8 @@ def setup():
     global HIP, RTC, LIBDIR
     HIP, RTC, LIBDIR = load_libs()
     return compile_module(SRC, arch_name())
+
+
+def report(name, t, wbytes, err=None):
+    e = "" if err is None else f"   max|err| {err:.3g}"
+    print(f"{name:<34} {t * 1e6:9.0f} us  {wbytes / t / 1e9:7.1f} GB/s of weights{e}")
