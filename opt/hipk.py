@@ -201,3 +201,21 @@ def setup():
 def report(name, t, wbytes, err=None):
     e = "" if err is None else f"   max|err| {err:.3g}"
     print(f"{name:<34} {t * 1e6:9.0f} us  {wbytes / t / 1e9:7.1f} GB/s of weights{e}")
+
+
+def exp_gemv(a):
+    mod = setup()
+    f16 = get_fn(mod, "gemv_f16")
+    N, K = a.n, a.k
+    W = torch.randn(N, K, device="cuda", dtype=torch.float16) * 0.02
+    x = torch.randn(K, device="cuda", dtype=torch.float16)
+    y = torch.empty(N, device="cuda", dtype=torch.float16)
+    ref = (W.float() @ x.float())
+    wb = W.numel() * 2
+    print(f"\nW {N}x{K} fp16 = {wb / 2**20:.0f} MiB. Decode reads all of it per token.")
+    t = timeit(lambda: W @ x)
+    report("PyTorch W @ x  (rocBLAS)", t, wb, ((W @ x).float() - ref).abs().max().item())
+    t = timeit(lambda: launch(f16, N, 256, W, x, y, K))
+    launch(f16, N, 256, W, x, y, K); torch.cuda.synchronize()
+    report("our gemv_f16  (HIP C++)", t, wb, (y.float() - ref).abs().max().item())
+    print("GB/s near your measured VRAM bandwidth = the kernel is as fast as memory allows.")
