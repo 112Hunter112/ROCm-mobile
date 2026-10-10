@@ -219,3 +219,26 @@ def exp_gemv(a):
     launch(f16, N, 256, W, x, y, K); torch.cuda.synchronize()
     report("our gemv_f16  (HIP C++)", t, wb, (y.float() - ref).abs().max().item())
     print("GB/s near your measured VRAM bandwidth = the kernel is as fast as memory allows.")
+
+
+def exp_int8(a):
+    mod = setup()
+    i8 = get_fn(mod, "gemv_i8")
+    N, K = a.n, a.k
+    Wf = torch.randn(N, K, device="cuda", dtype=torch.float16) * 0.02
+    scale = (Wf.float().abs().amax(1) / 127).clamp(min=1e-8)
+    Wq = torch.round(Wf.float() / scale[:, None]).to(torch.int8)
+    scale = scale.half()
+    x = torch.randn(K, device="cuda", dtype=torch.float16)
+    y = torch.empty(N, device="cuda", dtype=torch.float16)
+    ref = ((Wq.float() * scale.float()[:, None]) @ x.float())
+    print(f"\nW {N}x{K}: fp16 {N * K * 2 / 2**20:.0f} MiB -> int8 {N * K / 2**20:.0f} MiB + scales")
+    t = timeit(lambda: Wf @ x)
+    report("fp16 PyTorch (baseline)", t, N * K * 2)
+    t = timeit(lambda: (Wq.half() * scale[:, None]) @ x)
+    report("int8 naive: dequant then matmul", t, N * K)
+    t = timeit(lambda: launch(i8, N, 256, Wq, scale, x, y, K))
+    launch(i8, N, 256, Wq, scale, x, y, K); torch.cuda.synchronize()
+    report("int8 FUSED (our HIP C++)", t, N * K, (y.float() - ref).abs().max().item())
+    print("Naive writes and re-reads an fp16 copy (3x the traffic). Fused reads int8 once:")
+    print("half the bytes of fp16, so up to ~2x faster when decode is memory-bound.")
