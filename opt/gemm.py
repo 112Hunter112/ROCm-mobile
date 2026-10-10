@@ -39,3 +39,13 @@ extern "C" __global__ void k1_naive(const float* A, const float* B, float* Cm, i
 
 // K2: x -> col. A wavefront now reads one A value (broadcast) and a contiguous
 // run of B, and writes a contiguous run of C: coalesced.
+extern "C" __global__ void k2_coalesced(const float* A, const float* B, float* Cm, int M, int N, int K) {
+    int col = blockIdx.x * 16 + threadIdx.x;
+    int row = blockIdx.y * 16 + threadIdx.y;
+    float s = 0.f;
+    for (int k = 0; k < K; ++k) s += A[IDX(row, k, K)] * B[IDX(k, col, N)];
+    Cm[IDX(row, col, N)] = s;
+}
+
+// K3: stage a 16x16 tile of A and of B in LDS; each value fetched from VRAM is
+// used 16 times from LDS. Global traffic drops 16x.
