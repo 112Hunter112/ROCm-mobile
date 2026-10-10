@@ -49,3 +49,22 @@ extern "C" __global__ void k2_coalesced(const float* A, const float* B, float* C
 
 // K3: stage a 16x16 tile of A and of B in LDS; each value fetched from VRAM is
 // used 16 times from LDS. Global traffic drops 16x.
+extern "C" __global__ void k3_lds(const float* A, const float* B, float* Cm, int M, int N, int K) {
+    __shared__ float As[16][16];
+    __shared__ float Bs[16][17];                       // +1 column: avoid LDS bank conflicts
+    int tx = threadIdx.x, ty = threadIdx.y;
+    int row = blockIdx.y * 16 + ty, col = blockIdx.x * 16 + tx;
+    float s = 0.f;
+    for (int k0 = 0; k0 < K; k0 += 16) {
+        As[ty][tx] = A[IDX(row, k0 + tx, K)];
+        Bs[ty][tx] = B[IDX(k0 + ty, col, N)];
+        __syncthreads();
+        #pragma unroll
+        for (int k = 0; k < 16; ++k) s += As[ty][k] * Bs[k][tx];
+        __syncthreads();
+    }
+    Cm[IDX(row, col, N)] = s;
+}
+
+// K4: block computes 64x64 of C; each of 256 threads keeps a 4x4 patch in
+// registers. Per k step a thread does 16 FMAs for 8 LDS reads (was 1 for 2).
