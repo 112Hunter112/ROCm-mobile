@@ -242,3 +242,27 @@ def exp_int8(a):
     report("int8 FUSED (our HIP C++)", t, N * K, (y.float() - ref).abs().max().item())
     print("Naive writes and re-reads an fp16 copy (3x the traffic). Fused reads int8 once:")
     print("half the bytes of fp16, so up to ~2x faster when decode is memory-bound.")
+
+
+def exp_malloc(a):
+    global HIP, RTC, LIBDIR
+    HIP, RTC, LIBDIR = load_libs()
+    size, n = 64 * 2**20, 20
+    p = C.c_void_p()
+    torch.cuda.synchronize()
+    t = time.perf_counter()
+    for _ in range(n):
+        ck(HIP.hipMalloc(C.byref(p), C.c_size_t(size)), "hipMalloc")
+        ck(HIP.hipFree(p), "hipFree")
+    raw = (time.perf_counter() - t) / n
+    keep = torch.empty(size, dtype=torch.uint8, device="cuda"); del keep   # prime the cache
+    t = time.perf_counter()
+    for _ in range(n):
+        z = torch.empty(size, dtype=torch.uint8, device="cuda"); del z
+    cached = (time.perf_counter() - t) / n
+    print(f"\n64 MiB, {n} times each")
+    print(f"raw hipMalloc + hipFree   : {raw * 1e6:9.1f} us per pair  (driver ioctls + page tables)")
+    print(f"torch caching allocator   : {cached * 1e6:9.1f} us per pair  (reuses a cached block)")
+    print(f"ratio                     : {raw / cached:9.0f}x")
+    print("With Nooks loaded, `stats` shows kfd_ioctl_alloc_memory_of_gpu hits for the raw")
+    print("loop and none for the cached one.")
