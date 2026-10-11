@@ -266,3 +266,35 @@ def exp_malloc(a):
     print(f"ratio                     : {raw / cached:9.0f}x")
     print("With Nooks loaded, `stats` shows kfd_ioctl_alloc_memory_of_gpu hits for the raw")
     print("loop and none for the cached one.")
+
+
+def exp_launch(a):
+    mod = setup()
+    fn = get_fn(mod, "add_one")
+    buf = torch.zeros(1024, device="cuda")
+    for n in (10, 10000):
+        if a.pause:
+            input(f"\nabout to launch {n} kernels: read Nooks `stats`, then press Enter ")
+        t = time.perf_counter()
+        for _ in range(n):
+            launch(fn, 4, 256, buf, 1024)
+        torch.cuda.synchronize()
+        dt = time.perf_counter() - t
+        print(f"{n:>6} launches: {dt / n * 1e6:6.1f} us each (Python ctypes + hipModuleLaunchKernel)")
+    if a.pause:
+        input("done: read Nooks `stats` again (ioctl hits should not have grown), press Enter ")
+    print("value:", buf[0].item(), "(should be 10010)")
+
+
+EXPS = {"check": exp_check, "gemv": exp_gemv, "int8": exp_int8,
+        "malloc": exp_malloc, "launch": exp_launch}
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("exp", choices=list(EXPS))
+    ap.add_argument("--n", type=int, default=16384)
+    ap.add_argument("--k", type=int, default=8192)
+    ap.add_argument("--pause", action="store_true")
+    a = ap.parse_args()
+    assert a.k % 16 == 0, "K must be a multiple of 16 (16-byte vector loads)"
+    EXPS[a.exp](a)
