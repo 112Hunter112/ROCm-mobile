@@ -68,3 +68,40 @@ extern "C" __global__ void k3_lds(const float* A, const float* B, float* Cm, int
 
 // K4: block computes 64x64 of C; each of 256 threads keeps a 4x4 patch in
 // registers. Per k step a thread does 16 FMAs for 8 LDS reads (was 1 for 2).
+extern "C" __global__ void __launch_bounds__(256)
+k4_reg4(const float* A, const float* B, float* Cm, int M, int N, int K) {
+    __shared__ float As[16][64];                       // [k][m]  (A stored transposed)
+    __shared__ float Bs[16][64];                       // [k][n]
+    int tx = threadIdx.x, ty = threadIdx.y, t = ty * 16 + tx;
+    int bm = blockIdx.y * 64, bn = blockIdx.x * 64;
+    float acc[4][4] = {};
+    for (int k0 = 0; k0 < K; k0 += 16) {
+        #pragma unroll
+        for (int i = 0; i < 4; ++i) { int e = t + i * 256, r = e / 16, c = e % 16;
+            As[c][r] = A[IDX(bm + r, k0 + c, K)]; }
+        #pragma unroll
+        for (int i = 0; i < 4; ++i) { int e = t + i * 256, r = e / 64, c = e % 64;
+            Bs[r][c] = B[IDX(k0 + r, bn + c, N)]; }
+        __syncthreads();
+        #pragma unroll
+        for (int k = 0; k < 16; ++k) {
+            float a[4], b[4];
+            #pragma unroll
+            for (int i = 0; i < 4; ++i) a[i] = As[k][ty * 4 + i];
+            #pragma unroll
+            for (int j = 0; j < 4; ++j) b[j] = Bs[k][tx * 4 + j];
+            #pragma unroll
+            for (int i = 0; i < 4; ++i)
+                #pragma unroll
+                for (int j = 0; j < 4; ++j) acc[i][j] += a[i] * b[j];
+        }
+        __syncthreads();
+    }
+    #pragma unroll
+    for (int i = 0; i < 4; ++i)
+        #pragma unroll
+        for (int j = 0; j < 4; ++j) Cm[IDX(bm + ty * 4 + i, bn + tx * 4 + j, N)] = acc[i][j];
+}
+
+// K5: 128x128 block tile, 8x8 per thread (64 FMAs per 4 vector LDS reads),
+// and every global and LDS access is a 16-byte vector.
