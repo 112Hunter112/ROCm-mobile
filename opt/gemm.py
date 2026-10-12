@@ -105,3 +105,38 @@ k4_reg4(const float* A, const float* B, float* Cm, int M, int N, int K) {
 
 // K5: 128x128 block tile, 8x8 per thread (64 FMAs per 4 vector LDS reads),
 // and every global and LDS access is a 16-byte vector.
+extern "C" __global__ void __launch_bounds__(256)
+k5_reg8(const float* A, const float* B, float* Cm, int M, int N, int K) {
+    __shared__ __attribute__((aligned(16))) float As[8][128];   // [k][m]
+    __shared__ __attribute__((aligned(16))) float Bs[8][128];   // [k][n]
+    int t = threadIdx.x, tx = t % 16, ty = t / 16;
+    int bm = blockIdx.y * 128, bn = blockIdx.x * 128;
+    float acc[8][8] = {};
+    for (int k0 = 0; k0 < K; k0 += 8) {
+        { int r = t / 2, c = (t % 2) * 4;
+          f4 v = *(const f4*)&A[IDX(bm + r, k0 + c, K)];
+          As[c][r] = v.x; As[c + 1][r] = v.y; As[c + 2][r] = v.z; As[c + 3][r] = v.w; }
+        { int r = t / 32, c = (t % 32) * 4;
+          *(f4*)&Bs[r][c] = *(const f4*)&B[IDX(k0 + r, bn + c, N)]; }
+        __syncthreads();
+        #pragma unroll
+        for (int k = 0; k < 8; ++k) {
+            f4 a0 = *(f4*)&As[k][ty * 8], a1 = *(f4*)&As[k][ty * 8 + 4];
+            f4 b0 = *(f4*)&Bs[k][tx * 8], b1 = *(f4*)&Bs[k][tx * 8 + 4];
+            float a[8] = {a0.x, a0.y, a0.z, a0.w, a1.x, a1.y, a1.z, a1.w};
+            float b[8] = {b0.x, b0.y, b0.z, b0.w, b1.x, b1.y, b1.z, b1.w};
+            #pragma unroll
+            for (int i = 0; i < 8; ++i)
+                #pragma unroll
+                for (int j = 0; j < 8; ++j) acc[i][j] += a[i] * b[j];
+        }
+        __syncthreads();
+    }
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) {
+        size_t o = IDX(bm + ty * 8 + i, bn + tx * 8, N);
+        *(f4*)&Cm[o]     = (f4){acc[i][0], acc[i][1], acc[i][2], acc[i][3]};
+        *(f4*)&Cm[o + 4] = (f4){acc[i][4], acc[i][5], acc[i][6], acc[i][7]};
+    }
+}
+"""
