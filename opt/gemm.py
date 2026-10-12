@@ -140,3 +140,11 @@ k5_reg8(const float* A, const float* B, float* Cm, int M, int N, int K) {
     }
 }
 """
+
+
+def launch2(fn, grid, block, *args):
+    boxed = [C.c_void_p(a.data_ptr()) if isinstance(a, torch.Tensor) else C.c_int(a) for a in args]
+    params = (C.c_void_p * len(boxed))(*[C.cast(C.pointer(b), C.c_void_p) for b in boxed])
+    stream = C.c_void_p(torch.cuda.current_stream().cuda_stream)
+    hipk.ck(hipk.HIP.hipModuleLaunchKernel(fn, grid[0], grid[1], 1, block[0], block[1], 1, 0,
+                                           stream, params, None), "hipModuleLaunchKernel")
