@@ -157,3 +157,13 @@ def attr(fn, which):
     except Exception:
         pass
     return v.value
+
+
+def current_mhz():
+    try:
+        for line in open("/sys/class/drm/card1/device/pp_dpm_sclk"):
+            if "*" in line:
+                return int(line.split(":")[1].lower().split("mhz")[0])
+    except Exception:
+        pass
+    return None
