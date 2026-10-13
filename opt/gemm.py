@@ -148,3 +148,12 @@ def launch2(fn, grid, block, *args):
     stream = C.c_void_p(torch.cuda.current_stream().cuda_stream)
     hipk.ck(hipk.HIP.hipModuleLaunchKernel(fn, grid[0], grid[1], 1, block[0], block[1], 1, 0,
                                            stream, params, None), "hipModuleLaunchKernel")
+
+
+def attr(fn, which):
+    v = C.c_int(-1)
+    try:
+        hipk.HIP.hipFuncGetAttribute(C.byref(v), which, fn)   # 4 = registers, 1 = static LDS bytes
+    except Exception:
+        pass
+    return v.value
