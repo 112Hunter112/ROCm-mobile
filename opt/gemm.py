@@ -167,3 +167,14 @@ def current_mhz():
     except Exception:
         pass
     return None
+
+
+def bench(f):
+    f(); torch.cuda.synchronize()
+    t = time.perf_counter(); f(); torch.cuda.synchronize(); one = time.perf_counter() - t
+    n = max(1, min(20, int(1.0 / max(one, 1e-6))))
+    t = time.perf_counter()
+    for _ in range(n):
+        f()
+    torch.cuda.synchronize()
+    return (time.perf_counter() - t) / n
