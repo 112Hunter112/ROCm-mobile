@@ -178,3 +178,57 @@ def bench(f):
         f()
     torch.cuda.synchronize()
     return (time.perf_counter() - t) / n
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--n", type=int, default=2048)
+    ap.add_argument("--only", nargs="+", default=None)
+    a = ap.parse_args()
+    n = a.n
+    assert n % 128 == 0, "N must be a multiple of 128"
+
+    mod = hipk.setup()
+    mhz = current_mhz()
+    mp = torch.cuda.get_device_properties(0).multi_processor_count   # RDNA reports WGPs
+    lanes = mp * 128                                                 # 2 CUs x 64 lanes per WGP
+    peak = lanes * 2 * mhz * 1e6 if mhz else None                    # FMA = 2 FLOPs
+    A = torch.randn(n, n, device="cuda")
+    B = torch.randn(n, n, device="cuda")
+    Cm = torch.empty(n, n, device="cuda")
+    ref = A @ B
+    flops = 2 * n ** 3
+    print(f"\nFP32 GEMM {n}x{n}x{n} = {flops / 1e9:.1f} GFLOP per call | shader clock "
+          f"{mhz} MHz | peak {peak / 1e12 if peak else float('nan'):.2f} TFLOPS ({lanes} lanes x 2 x clock)")
+    print(f"{'kernel':<16} {'ms':>9} {'TFLOPS':>8} {'%peak':>6} {'vs rocBLAS':>10} {'regs':>5} {'LDS B':>6}  correct")
+
+    t_lib = bench(lambda: torch.matmul(A, B, out=Cm))
+    rows = [("rocBLAS", t_lib, None)]
+    g16 = (n // 16, n // 16)
+    steps = [("K1 naive", "k1_naive", g16, (16, 16)),
+             ("K2 coalesced", "k2_coalesced", g16, (16, 16)),
+             ("K3 LDS tiling", "k3_lds", g16, (16, 16)),
+             ("K4 reg 4x4", "k4_reg4", (n // 64, n // 64), (16, 16)),
+             ("K5 reg 8x8+vec", "k5_reg8", (n // 128, n // 128), (256, 1))]
+    for label, name, grid, block in steps:
+        if a.only and label.split()[0] not in a.only:
+            continue
+        fn = hipk.get_fn(mod, name)
+        Cm.zero_()
+        t = bench(lambda: launch2(fn, grid, block, A, B, Cm, n, n, n))
+        err = ((Cm - ref).abs().max() / ref.abs().max()).item()
+        rows.append((label, t, (fn, err)))
+    for label, t, extra in rows:
+        tf = flops / t / 1e12
+        pk = f"{100 * tf * 1e12 / peak:5.0f}%" if peak else "    ?"
+        regs = lds = ok = ""
+        if extra:
+            fn, err = extra
+            regs, lds = attr(fn, 4), attr(fn, 1)
+            ok = "yes" if err < 1e-3 else f"NO ({err:.1e})"
+        print(f"{label:<16} {t * 1e3:9.2f} {tf:8.3f} {pk:>6} {t_lib / t:9.2f}x {regs:>5} {lds:>6}  {ok}")
+    print("\nRead it as a ladder: each step removes the bottleneck the previous one hit.")
+
+
+if __name__ == "__main__":
+    main()
