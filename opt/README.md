@@ -117,6 +117,9 @@ the optimizer has little scope to speed up this particular workload.
 model. The Python side was checked on CPU against the slow path; it has not run
 on the GPU, so there is no speedup to report.
 
+For the separate training-step experiments, see [JAX and Optax](jax_optim/).
+Their CPU measurements use a small transformer with synthetic inputs.
+
 ### Attribution
 
 The matrix multiplication exercises follow the tiling and register-blocking

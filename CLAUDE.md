@@ -8,6 +8,11 @@ Read `docs/nooks-gpu-project-outline.md` before making changes.
 
 - `nooks-gpu/` — Phase 1 kernel module: kprobes-based per-process amdgpu
   state tracker with debugfs output. The active work area.
+- `nooks-gpu/ledger/` — per-handle amdgpu ledger module; tests run in a VM
+  with `ledger/test/run-vm.sh`.
+- `nooks-gpu/nooksctl/` — Rust reader for the ledger (`cargo test`).
+- `opt/` — PyTorch/ROCm and HIP kernel experiments; read its README's clock
+  warning before any GPU run.
 - `docs/` — project outline and research notes.
 - `kernel/layer2_pm/` — legacy ROCm-Mobile exploration; reference only, do
   not extend.

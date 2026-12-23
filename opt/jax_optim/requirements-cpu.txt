@@ -1,0 +1,5 @@
+# Environment used for the CPU reproducibility checks, Python 3.12
+jax==0.12.1
+optax==0.2.9
+numpy==2.5.5
+pytest==9.2.0

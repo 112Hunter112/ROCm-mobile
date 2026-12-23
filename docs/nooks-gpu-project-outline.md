@@ -176,15 +176,28 @@ Scoped, in increasing ambition:
 - **Cross-driver generality**: repeat the characterization on another DRM
   driver (i915/xe) to argue the approach is not amdgpu-specific.
 
-## 8. Honest status (as of 2026-08-15)
+## 8. Implementation and measurements (2026-12-23)
 
 - This repo previously hosted the broader ROCm-Mobile pitch; the project has
   pivoted to the Nooks-GPU scope above.
-- **Exists today**: this outline; first version of the Phase 1 `nooks_gpu`
-  tracker module (see `nooks-gpu/`), not yet run on real RDNA2 hardware.
-- **Not yet done**: all hardware characterization (Phase 2), fault injection
-  (Phase 3), recovery (Phase 4), and any paper text. Claims about results
-  should not be made until the corresponding phase has actually run.
+- **Exists today**: this outline; the `nooks_gpu` event counter
+  (`nooks-gpu/nooks_gpu.c`), compile-tested only; the per-handle ledger
+  `nooks_ledger` (`nooks-gpu/ledger/`) with its reader `nooksctl`.
+- **Run on the RX 6800M (2026-11-26)**: an earlier build of the ledger. Its
+  overhead on a PyTorch workload was too small to detect: -0.24%, 95% CI
+  -4.0% to +1.5% over 8 interleaved rounds (logs in `opt/results/`). That
+  measurement does not establish the <2% target for the current build.
+- **Run in a VM (repeated 2026-12-23)**: `nooks_ledger` itself, on Ubuntu kernels
+  6.8.0-147 and 7.0.0-43, against the real amdgpu module without a GPU and
+  against a mock driver. [Guest transcripts](../nooks-gpu/ledger/README.md)
+  show the coverage and deliberate job failures. This version still needs
+  a physical GPU run.
+- **Not yet done**: coverage against the kernel's own accounting, workload
+  characterization (Phase 2), fault injection (Phase 3), recovery (Phase 4),
+  and any paper text. `nooks_ledger` records live state at each reset, which is
+  a first piece of the Phase 4 observatory, but no real reset has been captured.
+  Claims about results should not be made until the corresponding phase has
+  actually run.
 
 ## References
 
