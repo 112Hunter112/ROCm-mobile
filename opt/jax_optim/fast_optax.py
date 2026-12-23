@@ -9,6 +9,7 @@ flatten_small     like optax.flatten, but packs only the small tensors, so big
                   ones are not copied.
 """
 import collections
+import math
 
 import jax
 import jax.numpy as jnp
@@ -23,7 +24,7 @@ def init_state(opt, params):
     return State(opt.init(params.outer), jax.vmap(opt.init)(params.layers))
 
 
-def make_fused_step(embed_fn, layer_fn, loss_fn, opt):
+def make_fused_step(embed_fn, layer_fn, loss_fn, opt, *, max_grad_norm=None):
     """Build step(params, state, batch) -> (params, state, loss).
 
     embed_fn(outer, batch) -> x
@@ -33,24 +34,60 @@ def make_fused_step(embed_fn, layer_fn, loss_fn, opt):
     The result equals a normal step with `opt` as long as `opt` treats every
     tensor on its own (SGD, Adam, AdamW, schedules). Anything that looks across
     tensors sees one layer at a time here: optax.clip_by_global_norm becomes
-    per-layer clipping. Each layer's forward runs twice, as with jax.checkpoint.
+    per-layer clipping. For global clipping, pass an unclipped optimizer and a
+    positive max_grad_norm. This adds a read-only reverse scan to measure the
+    norm before updating any layer. Layer computations must be deterministic.
 
     Jit it with donate_argnums=(0, 1); without donation the memory is not saved.
     """
+    if max_grad_norm is not None and (max_grad_norm <= 0 or not math.isfinite(max_grad_norm)):
+        raise ValueError("max_grad_norm must be positive and finite")
+
     def step(params, state, batch):
         outer, layers = params
+        count = jax.tree.leaves(layers)[0].shape[0]
+        if not count or any(p.shape[0] != count for p in jax.tree.leaves(layers)):
+            raise ValueError("all layer parameters need the same nonempty leading axis")
         x, embed_vjp = jax.vjp(lambda o: embed_fn(o, batch), outer)
         x, inputs = jax.lax.scan(lambda h, p: (layer_fn(p, h), h), x, layers)
         loss, (g_outer, ct) = jax.value_and_grad(loss_fn, argnums=(0, 1))(outer, x, batch)
+
+        def gradients(layer, i, cotangent):
+            _, vjp = jax.vjp(layer_fn, layer, inputs[i])
+            return vjp(cotangent)
+
+        if max_grad_norm is not None:
+            def measure(carry, i):
+                downstream, squared = carry
+                layer = jax.tree.map(lambda a: a[i], layers)
+                g, upstream = gradients(layer, i, downstream)
+                return (upstream, squared + optax.tree.norm(g, squared=True)), None
+
+            norm_dtype = jnp.result_type(*jax.tree.leaves(layers), jnp.float32)
+            (upstream, squared), _ = jax.lax.scan(
+                measure, (ct, jnp.zeros((), norm_dtype)), jnp.arange(count), reverse=True)
+            # The embedding is tied to the output projection. Sum the two
+            # contributions before squaring, otherwise the cross term is lost.
+            g_outer = jax.tree.map(jnp.add, g_outer, embed_vjp(upstream)[0])
+            squared = squared + optax.tree.norm(g_outer, squared=True)
+            keep = jnp.sqrt(squared) < max_grad_norm
+            norm = jnp.sqrt(jnp.where(keep, 1.0, squared))
+
+            def clip(tree):
+                return jax.tree.map(
+                    lambda x: jax.lax.select(keep, x, (x / norm.astype(x.dtype)) * max_grad_norm),
+                    tree)
+        else:
+            def clip(tree):
+                return tree
 
         def backward(carry, i):
             # Layers and state travel in the carry so XLA can write them in place.
             layers, states, ct = carry
             layer, s = jax.tree.map(
                 lambda a: jax.lax.dynamic_index_in_dim(a, i, keepdims=False), (layers, states))
-            _, vjp = jax.vjp(layer_fn, layer, inputs[i])
-            g, ct = vjp(ct)
-            updates, s = opt.update(g, s, layer)
+            g, ct = gradients(layer, i, ct)
+            updates, s = opt.update(clip(g), s, layer)
             layer = optax.apply_updates(layer, updates)
             # Finish this layer's new values before writing any of them. Without the
             # barrier XLA fuses the update into the write, still needs the old
@@ -60,22 +97,33 @@ def make_fused_step(embed_fn, layer_fn, loss_fn, opt):
                 lambda a, b: jax.lax.dynamic_update_index_in_dim(a, b, i, 0), (layers, states), (layer, s))
             return (layers, states, ct), None
 
-        n = jax.tree.leaves(layers)[0].shape[0]
         (layers, s_layers, ct), _ = jax.lax.scan(
-            backward, (layers, state.layers, ct), jnp.arange(n), reverse=True)
+            backward, (layers, state.layers, ct), jnp.arange(count), reverse=True)
 
-        g_outer = jax.tree.map(jnp.add, g_outer, embed_vjp(ct)[0])
-        updates, s_outer = opt.update(g_outer, state.outer, outer)
+        if max_grad_norm is None:
+            g_outer = jax.tree.map(jnp.add, g_outer, embed_vjp(ct)[0])
+        updates, s_outer = opt.update(clip(g_outer), state.outer, outer)
         return Params(optax.apply_updates(outer, updates), layers), State(s_outer, s_layers), loss
 
     return step
 
 
-def make_plain_step(embed_fn, layer_fn, loss_fn, opt):
+def unstack(params):
+    """Represent the layers as a tuple for a conventional unrolled baseline."""
+    n = jax.tree.leaves(params.layers)[0].shape[0]
+    return Params(params.outer, tuple(jax.tree.map(lambda a: a[i], params.layers) for i in range(n)))
+
+
+def make_plain_step(embed_fn, layer_fn, loss_fn, opt, *, scanned=True):
     """The usual step, for comparison: full gradient first, then Optax."""
     def loss_of(params, batch):
         body = jax.checkpoint(lambda h, p: (layer_fn(p, h), None))
-        x, _ = jax.lax.scan(body, embed_fn(params.outer, batch), params.layers)
+        x = embed_fn(params.outer, batch)
+        if scanned:
+            x, _ = jax.lax.scan(body, x, params.layers)
+        else:
+            for layer in params.layers:
+                x, _ = body(x, layer)
         return loss_fn(params.outer, x, batch)
 
     def step(params, state, batch):

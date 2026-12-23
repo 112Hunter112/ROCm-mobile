@@ -1,6 +1,8 @@
 """Offline checks for experiment logs, estimators and sensor handling."""
 import hashlib
 import json
+import math
+import statistics
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +15,35 @@ RESULTS = Path(__file__).with_name("results")
 
 
 class Results(unittest.TestCase):
+    def test_jax_summaries_match_the_raw_observations(self):
+        for exp, count in (("train", 8), ("leaves", 3)):
+            path = RESULTS.parents[1] / "docs" / "results" / f"jax-{exp}-cpu.json"
+            run = json.loads(path.read_text())
+            self.assertEqual(run["backend"], "cpu")
+            self.assertEqual(run["experiment"], exp)
+            cases = {item["variant"]: item for item in run["variants"]}
+            self.assertEqual(len(cases), count)
+            for name, item in cases.items():
+                with self.subTest(variant=name):
+                    times = item["samples_ms"]
+                    self.assertEqual(len(times), run["trials"])
+                    self.assertTrue(all(math.isfinite(t) and t > 0 for t in times))
+                    self.assertAlmostEqual(item["median_ms"], statistics.median(times))
+                    q = statistics.quantiles(times, n=4, method="inclusive")
+                    self.assertAlmostEqual(item["iqr_ms"], q[2] - q[0])
+                    m = item["memory_bytes"]
+                    self.assertEqual(m["estimated"], m["arguments"] + m["outputs"]
+                                     + m["temporaries"] - m["aliases"])
+                    if exp == "train":
+                        losses = item["losses_including_warmup"]
+                        self.assertEqual(len(losses), run["trials"] + run["warmup"])
+                        self.assertTrue(all(math.isfinite(x) for x in losses))
+            if exp == "train":
+                for base, compare in (("donated", "fused"), ("donated", "donated_unrolled"),
+                                      ("clip_reference", "clip_two_pass")):
+                    a, b = (cases[k]["losses_including_warmup"] for k in (base, compare))
+                    self.assertLess(max(abs(x - y) for x, y in zip(a, b)), 1e-5)
+
     def test_import_matches_preserved_snapshot(self):
         for line in (RESULTS / "SHA256SUMS").read_text().splitlines():
             expected, name = line.split()

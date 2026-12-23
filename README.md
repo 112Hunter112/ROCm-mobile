@@ -16,7 +16,8 @@ the amdgpu driver.
 - [ROCm experiments](opt/) — HIP kernels, inference, LoRA and a paired
   tracker overhead measurement with [preserved inputs](opt/results/).
 - [JAX and Optax](opt/jax_optim/) — compare updates inside a scanned
-  backward pass with a conventional optimizer step.
+  backward pass with a conventional optimizer step. Read the
+  [memory, speed and clipping study](docs/optimizer-study.md).
 - [Research log](docs/research-log.md) — dated work sessions and the
   provenance of the Linux measurements.
 - `kernel/layer2_pm/` — earlier ROCm-Mobile Layer 2 exploration (power

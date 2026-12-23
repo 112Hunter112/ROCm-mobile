@@ -18,14 +18,44 @@ JAX_PLATFORMS=cpu python bench_optax.py train --size tiny --batch 2 --seq 32 --t
 - `bench_optax.py`: `train` (one change at a time) and `leaves` (336 LoRA-sized tensors).
 - `test_fast_optax.py`: compares both against plain Optax in double precision.
 
+## Measured comparisons
+
+The [December 23 study](../../docs/optimizer-study.md) compares donated,
+unrolled, fused and globally clipped steps on 54.5M parameters.
+
+```sh
+JAX_PLATFORMS=cpu python bench_optax.py train --size small --batch 2 --seq 128 --extended --trials 20 --json train.json
+JAX_PLATFORMS=cpu python bench_optax.py leaves --trials 30 --json leaves.json
+```
+
+Choose a fresh path for each output. Two warmup steps update the model.
+Their losses appear in the recorded trajectory and their timings are excluded.
+
 ## Limits
 
 - `make_fused_step` matches a normal step only if the optimizer treats each
   tensor on its own (SGD, Adam, AdamW). `clip_by_global_norm` becomes per-layer
-  clipping. Layers must be identical and stacked on a leading axis.
+  clipping. To clip globally use the two-pass option below. Layers must
+  be identical and stacked on a leading axis.
 - Jit with `donate_argnums=(0, 1)`, or the saving is lost.
 - bf16 momentum changes rounding, so results differ from plain AdamW. Its effect
   on training quality has not been tested.
+
+### Global clipping
+
+```python
+opt = optax.adamw(1e-4)
+state = init_state(opt, params)
+step = make_fused_step(*model.make_fns(heads), opt, max_grad_norm=0.1)
+step = jax.jit(step, donate_argnums=(0, 1))
+params, state, loss = step(params, state, batch)
+```
+
+The first reverse scan reduces squared norms without updating the model.
+The second recomputes each layer's gradients and clips with that single norm.
+Use an optimizer without another clipping transform. Layers must be deterministic
+across replays. The model adds both contributions from its tied input/output
+embedding before computing the squared norm.
 
 ## CPU results (2026-12-15, JAX 0.12.1, Optax 0.2.9, WSL)
 
@@ -40,7 +70,7 @@ arguments + outputs + scratch - donated buffers.
 | + fused backward | 499 | 697 |
 | + fused, bf16 momentum | 585 (IQR 112) | 589 |
 
-Qwen2.5-0.5B layer shapes (419.6M parameters, batch 4, sequence 128), compiled
+Qwen-inspired synthetic shapes (419.6M parameters, batch 4, sequence 128), compiled
 only: 6597 MiB donated, 5152 fused, 4342 fused with bf16 momentum.
 
 Optimizer alone on 336 small tensors took 7.8 ms for AdamW, 25.5 ms for

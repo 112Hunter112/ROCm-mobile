@@ -5,7 +5,7 @@ import optax
 import pytest
 
 import model
-from fast_optax import flatten_small, init_state, make_fused_step, make_plain_step
+from fast_optax import flatten_small, init_state, make_fused_step, make_plain_step, unstack
 
 VOCAB, HEADS = 64, 4
 
@@ -59,6 +59,46 @@ def test_global_clipping_is_per_layer_when_fused():
     got, _ = train(make_fused_step(*fns, opt), params, init_state(opt, params), batches)
     with pytest.raises(AssertionError):
         close(got, want)
+
+
+@pytest.mark.parametrize("threshold", [0.001, 100.0])
+def test_two_pass_global_clip_matches_reference_including_tied_embedding(threshold):
+    params, batches = setup()
+    fns = model.make_fns(HEADS)
+    opt = optax.sgd(0.25, momentum=0.9)
+    clipped = optax.chain(optax.clip_by_global_norm(threshold), opt)
+    want, losses = train(make_plain_step(*fns, clipped), params, clipped.init(params), batches)
+    fused = make_fused_step(*fns, opt, max_grad_norm=threshold)
+    got, actual = train(fused, params, init_state(opt, params), batches)
+    close(actual, losses)
+    close(got, want)
+
+
+def test_unrolled_is_an_equivalent_baseline():
+    params, batches = setup()
+    fns = model.make_fns(HEADS)
+    opt = optax.adamw(1e-3)
+    want, losses = train(make_plain_step(*fns, opt), params, opt.init(params), batches)
+    tree = unstack(params)
+    got, actual = train(make_plain_step(*fns, opt, scanned=False), tree, opt.init(tree), batches)
+    close(got, unstack(want))
+    close(actual, losses)
+
+
+@pytest.mark.parametrize("value", [0, -1.0, float("nan"), float("inf")])
+def test_invalid_norm_never_silently_disables_clipping(value):
+    with pytest.raises(ValueError, match="positive and finite"):
+        make_fused_step(*model.make_fns(HEADS), optax.sgd(0.1), max_grad_norm=value)
+
+
+def test_zero_gradient_clipping_keeps_parameters_finite():
+    params, batches = setup()
+    embed, layer, _ = model.make_fns(HEADS)
+    opt = optax.sgd(0.1)
+    step = make_fused_step(embed, layer, lambda p, x, b: jnp.sum(0 * x), opt, max_grad_norm=1.0)
+    got, losses = train(step, params, init_state(opt, params), batches[:1])
+    close(got, params)
+    assert losses == [0.0]
 
 
 @pytest.mark.parametrize("max_size", [0, 40, 10**9])
