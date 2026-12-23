@@ -8,3 +8,13 @@
 *.order
 .*.cmd
 .tmp_versions/
+
+# Python
+__pycache__/
+.pytest_cache/
+
+# Local benchmark captures can contain process names and user inputs.
+/opt/*.json
+/opt/*.jsonl
+/opt/results.md
+/captures/

@@ -1,0 +1,89 @@
+"""Offline checks for experiment logs, estimators and sensor handling."""
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import overhead
+from rocm_guard import check_gpu
+
+
+RESULTS = Path(__file__).with_name("results")
+
+
+class Results(unittest.TestCase):
+    def test_import_matches_preserved_snapshot(self):
+        for line in (RESULTS / "SHA256SUMS").read_text().splitlines():
+            expected, name = line.split()
+            with self.subTest(name=name):
+                self.assertEqual(hashlib.sha256((RESULTS / name).read_bytes()).hexdigest(), expected)
+
+    def test_reproduces_paired_estimate(self):
+        rows = overhead.read_rows(RESULTS / "overhead_ab.jsonl")
+        pairs = overhead.paired_rounds(rows)
+        self.assertEqual(len(pairs), 8)
+        self.assertEqual([r["loaded"] for r in rows], [True, False, False, True] * 4)
+        for field, expected in (("rest", [-0.24, -4.03, 1.46]), ("wall", [-0.32, -3.31, 1.02])):
+            result = overhead.paired_effect(pairs, field)
+            self.assertEqual([round(x, 2) for x in result], expected)
+
+    def test_invalid_pairs_are_never_silently_discarded(self):
+        rows = overhead.read_rows(RESULTS / "overhead_ab.jsonl")
+        for group in ([], rows[:-1], [rows[0]] * 2, [rows[1]] * 2 + rows):
+            with self.assertRaises(ValueError):
+                overhead.paired_rounds(group)
+
+    def test_control_resample_used_for_denominator(self):
+        # 50% or -25% are the only possible bootstrap changes with these controls.
+        limits = overhead.boot_ci([{"x": 3}], [{"x": 2}, {"x": 4}], "x", n=500)
+        self.assertEqual(limits, (-25.0, 50.0))
+
+    def test_nonfinite_or_inconsistent_logs(self):
+        rows = overhead.read_rows(RESULTS / "overhead_ab.jsonl")[:2]
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "trial.jsonl"
+            for change in ({"loaded": 1}, {"wall": 0.1}, {"malloc": -1},
+                           {"torch": float("nan")}, {"launch": 0}, {"module": "another"}):
+                path.write_text(json.dumps(rows[0] | change) + "\n" + json.dumps(rows[1]))
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    overhead.read_rows(path)
+
+    def test_synthetic_lora_counts(self):
+        run = json.loads((RESULTS / "lora_results.json").read_text())
+        self.assertEqual(len(run["losses"]), run["optim"]["steps"])
+        self.assertEqual(run["data"]["eval"], 60)
+        self.assertAlmostEqual(run["baseline_acc"], 36 / 60)
+        self.assertAlmostEqual(run["after_acc"], 59 / 60)
+        self.assertAlmostEqual(run["after_acc_by_kind"]["held"], 29 / 30)
+
+
+class Telemetry(unittest.TestCase):
+    def test_requires_amd_low_clocks_and_valid_junction(self):
+        with tempfile.TemporaryDirectory() as d:
+            dev = Path(d)
+            hw = dev / "hwmon" / "hwmon0"
+            hw.mkdir(parents=True)
+            (dev / "vendor").write_text("0x1002")
+            level = dev / "power_dpm_force_performance_level"
+            level.write_text("low")
+            with self.assertRaisesRegex(RuntimeError, "no usable"):
+                check_gpu(dev)
+            (hw / "temp2_label").write_text("junction\n")
+            temp = hw / "temp2_input"
+            for value in ("", "bad", "-200", "85000", "95000"):
+                temp.write_text(value)
+                with self.subTest(value=value), self.assertRaises(RuntimeError):
+                    check_gpu(dev)
+            temp.write_text("57000")
+            self.assertEqual(check_gpu(dev), 57.0)
+            level.write_text("auto")
+            with self.assertRaisesRegex(RuntimeError, "low clocks"):
+                check_gpu(dev)
+            (dev / "vendor").write_text("0x0000")
+            with self.assertRaisesRegex(RuntimeError, "AMD"):
+                check_gpu(dev)
+
+
+if __name__ == "__main__":
+    unittest.main()

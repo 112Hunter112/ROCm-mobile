@@ -13,6 +13,10 @@ the amdgpu driver.
   exercise the tracker without passing a GPU through to the guest.
 - [nooksctl](nooks-gpu/nooksctl/) — a Rust tool for reading, comparing and
   checking snapshots. It can analyze saved data on a laptop without ROCm.
+- [ROCm experiments](opt/) — HIP kernels, inference, LoRA and a paired
+  tracker overhead measurement with [preserved inputs](opt/results/).
+- [Research log](docs/research-log.md) — dated work sessions and the
+  provenance of the Linux measurements.
 - `kernel/layer2_pm/` — earlier ROCm-Mobile Layer 2 exploration (power
   management, workload classification, memory tiering), kept for reference.
 
