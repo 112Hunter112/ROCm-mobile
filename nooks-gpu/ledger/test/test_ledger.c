@@ -3,24 +3,13 @@
  * recorded. Run as root in a VM with both modules loaded. With the argument
  * "hold" it only creates some state and keeps it until killed.
  */
-#include <errno.h>
-#include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
 #include <sys/prctl.h>
 #include <sys/wait.h>
-#include <unistd.h>
-#include <drm/amdgpu_drm.h>
-#include <drm/drm.h>
-#include <linux/kfd_ioctl.h>
-
-#define DIR "/sys/kernel/debug/nooks_ledger/"
-
-enum { JOB_OK, JOB_ERR, JOB_ABORT, JOB_LATE, JOB_HANG, JOB_UNHANG, RESET, JOB_CANCELED };
+#include "mock/client.h"
 
 static int failures;
 
@@ -31,16 +20,10 @@ static int failures;
 	} \
 } while (0)
 
-struct row {
-	unsigned long long key, a, b, c, d, generation;
-	char comm[64];
-};
-
 /* Count this process's rows of @kind; fill @out with the row keyed @key. */
 static int rows(const char *kind, unsigned long long key, struct row *out)
 {
-	char line[512], k[32], file[64], ring[32];
-	unsigned long long age;
+	char line[512], k[32];
 	struct row r;
 	int tgid, n = 0;
 	FILE *f = fopen(DIR "objects", "r");
@@ -50,9 +33,7 @@ static int rows(const char *kind, unsigned long long key, struct row *out)
 		exit(1);
 	}
 	while (fgets(line, sizeof(line), f)) {
-		if (sscanf(line, "%31[^\t]\t%d\t%llx\t%llx\t%llx\t%llx\t%llx\t%llu\t%63[^\t]\t%31[^\t]\t%63[^\t]\t%llu",
-			   k, &tgid, &r.key, &r.a, &r.b, &r.c, &r.d, &age,
-			   file, ring, r.comm, &r.generation) != 12)
+		if (!parse_row(line, k, &tgid, &r))
 			continue;
 		if (tgid != getpid() || strcmp(k, kind))
 			continue;
@@ -81,27 +62,6 @@ static long long stat_of(const char *name)
 	return p ? atoll(p + strlen(name) + 1) : -1;
 }
 
-static int xioctl(int fd, unsigned long cmd, void *arg)
-{
-	return ioctl(fd, cmd, arg) ? -errno : 0;
-}
-
-static unsigned int gem_create(int fd, unsigned long long size, int domain)
-{
-	union drm_amdgpu_gem_create c = {
-		.in = { .bo_size = size, .domains = domain },
-	};
-
-	return xioctl(fd, DRM_IOCTL_AMDGPU_GEM_CREATE, &c) ? 0 : c.out.handle;
-}
-
-static int gem_close(int fd, unsigned int handle)
-{
-	struct drm_gem_close c = { .handle = handle };
-
-	return xioctl(fd, DRM_IOCTL_GEM_CLOSE, &c);
-}
-
 static int va(int fd, int op, unsigned int handle, unsigned long long addr,
 	      unsigned long long size, unsigned long long off)
 {
@@ -111,13 +71,6 @@ static int va(int fd, int op, unsigned int handle, unsigned long long addr,
 	};
 
 	return xioctl(fd, DRM_IOCTL_AMDGPU_GEM_VA, &v);
-}
-
-static int cs(int fd, int mode)
-{
-	union drm_amdgpu_cs c = { .in = { .ctx_id = mode } };
-
-	return xioctl(fd, DRM_IOCTL_AMDGPU_CS, &c);
 }
 
 enum outcome { DONE, ERROR, LATE, ABORTED, OUTCOMES };
@@ -622,11 +575,8 @@ int main(int argc, char **argv)
 {
 	int fd;
 
-	if (access("/sys/module/amdgpu_mock", F_OK) ||
-	    !access("/sys/module/amdgpu", F_OK)) {
-		fprintf(stderr, "run only in the mock-driver VM\n");
+	if (!mock_only())
 		return 1;
-	}
 	fd = open("/dev/dri/renderD128", O_RDWR);
 	if (fd < 0) {
 		perror("renderD128");

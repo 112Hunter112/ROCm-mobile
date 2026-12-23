@@ -20,6 +20,7 @@ for m in ledger mock; do
 	grep -E 'warning: (unused|.*\[-W)|error' "$W/log" || true
 done
 gcc -O2 -Wall -Werror -static -pthread -o "$R/t/test_ledger" "$HERE/test_ledger.c"
+gcc -O2 -Wall -Wextra -Werror -static -o "$R/t/recovery" "$HERE/recovery.c"
 cp "$W/ledger/nooks_ledger.ko" "$W/mock/amdgpu_mock.ko" "$R/t"
 [ -z "${NOOKSCTL:-}" ] || cp "$NOOKSCTL" "$R/t/nooksctl"
 
@@ -114,6 +115,12 @@ echo "== controlled scheduler faults"
 cat $D/stats
 grep -q '^objects=0 dropped=0 replaced=0 unknown_frees=0$' $D/stats
 awk '$2 == "yes" && $4 != 0 {exit 1}' $D/stats
+echo "== recovery begin"
+/t/recovery
+echo "== recovery end"
+cat $D/stats
+grep -q '^objects=0 dropped=0 replaced=0 unknown_frees=0$' $D/stats
+awk '$2 == "yes" && $4 != 0 {exit 1}' $D/stats
 /t/test_ledger traffic >/t/traffic.log & client=$!
 ready /t/traffic.log "$client"
 for i in 1 2 3 4 5; do
@@ -148,6 +155,10 @@ timeout "${VM_TIMEOUT:-480}" "${QEMU:-qemu-system-x86_64}" ${QEMU_ARGS:-} \
 	-append "console=ttyS0 quiet panic=-1 oops=panic loglevel=3" | stdbuf -oL tr -d '\r' | tee "$W/out"
 grep -qx 'RESULT: all checks passed' "$W/out"
 grep -qx 'fault reset window: 32/32 markers verified' "$W/out"
+grep -qx '== recovery end' "$W/out"
+awk '$2 == "restore" && $3 == $7 && $6 > 0 {ok++}
+     ($2 == "corrupt" || $2 == "empty" || $2 == "alloc_fail") && $6 == 0 && $7 == 0 {rejected++}
+     END {exit !(ok == 32 && rejected == 12)}' "$W/out"
 grep -qx '== reload under load: ok' "$W/out"
 grep -qx '== end' "$W/out"
 if grep -Eq 'RESULT: guest failed|BUG:|WARNING: CPU:|Oops:|Kernel panic|Call Trace:|soft lockup|general protection fault' "$W/out"; then
