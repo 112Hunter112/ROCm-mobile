@@ -20,9 +20,9 @@ Files in `/sys/kernel/debug/nooks_ledger/` (root only):
 | File | Contents |
 |---|---|
 | `summary` | Objects and memory per process |
-| `objects` | Every record, tab separated; field meanings are in `struct nl_obj` |
+| `objects` | Tab-separated records with a generation counter for each lifetime |
 | `resets` | The last 32 GPU resets and how much state was live at each |
-| `stats` | Hook hits and misses, and job outcomes |
+| `stats` | Hook counters, job outcomes and monotonic module start and sample times |
 
 Save an object snapshot with
 `sudo cat /sys/kernel/debug/nooks_ledger/objects > before.tsv`. It can contain
@@ -30,6 +30,13 @@ process names and addresses. Keep raw captures private.
 
 Use [`nooksctl`](../nooksctl/) to summarize a snapshot, compare two files,
 or check live VRAM totals against the kernel's DRM and KFD accounting.
+
+The last column of `objects` is `generation`. It increases within a module
+instance, including when a new object reuses an old handle. For jobs, the
+printed key is this counter so the kernel fence pointer stays private. The
+`a` through `d` columns are specific to each kind as documented in
+`struct nl_obj`. `instance_ns` and `sampled_ns` in `stats` use the same
+monotonic clock as reset events. Compare captures from one boot only.
 
 ## Test without a GPU
 

@@ -74,6 +74,7 @@ struct nl_obj {
 	char comm[TASK_COMM_LEN];
 	u64 a, b, c, d;
 	u64 t_ns;		/* creation time */
+	u64 generation;		/* monotonic within one module instance */
 	char ring[16];		/* jobs only: scheduler (ring) name */
 };
 
@@ -90,6 +91,8 @@ static DEFINE_HASHTABLE(nl_owned, 10);
 static DEFINE_SPINLOCK(nl_lock);	/* both tables, nl_resets, nl_nresets */
 static struct nl_reset nl_resets[NL_MAX_RESETS];
 static u64 nl_nresets;
+static u64 nl_generation;	/* assigned under nl_lock */
+static u64 nl_instance_ns;
 
 static atomic_t nl_nobjs = ATOMIC_INIT(0);
 static atomic_t nl_live[NL_NKINDS];
@@ -121,6 +124,8 @@ static struct nl_obj *nl_find_locked(enum nl_kind kind, const void *owner,
 
 static void nl_link_locked(struct nl_obj *o)
 {
+	if (!o->generation)
+		o->generation = ++nl_generation;
 	hash_add(nl_table, &o->node, nl_hash(o->kind, o->owner, o->key));
 	if (o->owner)
 		hash_add(nl_owned, &o->own, (u64)(uintptr_t)o->owner);
@@ -152,14 +157,15 @@ static void nl_insert(struct nl_obj *o)
 	struct nl_obj *old;
 	unsigned long flags;
 
-	if (atomic_read(&nl_nobjs) >= NL_MAX_OBJS) {
+	/* Check the cap under the lock. A replacement never needs a new slot. */
+	spin_lock_irqsave(&nl_lock, flags);
+	old = nl_find_locked(o->kind, o->owner, o->key);
+	if (!old && atomic_read(&nl_nobjs) >= NL_MAX_OBJS) {
+		spin_unlock_irqrestore(&nl_lock, flags);
 		atomic64_inc(&nl_dropped);
 		kfree(o);
 		return;
 	}
-
-	spin_lock_irqsave(&nl_lock, flags);
-	old = nl_find_locked(o->kind, o->owner, o->key);
 	if (old)
 		nl_unlink_locked(old);
 	nl_link_locked(o);
@@ -343,8 +349,10 @@ static void nl_clear_range(const void *file, u64 va, u64 size, u64 before)
 
 		nl_unlink_locked(o);
 		if (o->key < va && o_end > end) {
-			if (spare) {
+			/* Reserve one slot for the head that we just unlinked. */
+			if (spare && atomic_read(&nl_nobjs) < NL_MAX_OBJS - 1) {
 				*spare = *o;
+				spare->generation = 0;
 				spare->d += end - o->key;
 				spare->key = end;
 				spare->a = o_end - end;
@@ -940,24 +948,28 @@ static int objects_show(struct seq_file *m, void *v)
 	u64 now;
 
 	if (v == SEQ_START_TOKEN) {
-		seq_puts(m, "kind\ttgid\tkey\ta\tb\tc\td\tage_ms\towner\tring\tcomm\n");
+		seq_puts(m, "kind\ttgid\tkey\ta\tb\tc\td\tage_ms\towner\tring\tcomm\tgeneration\n");
 		return 0;
 	}
 
 	spin_lock_irqsave(&nl_lock, flags);
 	now = ktime_get_ns();
 	hlist_for_each_entry(o, &nl_table[*(loff_t *)v - 1], node) {
+		/* Fence pointers are internal lookup keys, never snapshot IDs. */
+		u64 key = o->kind == NL_JOB ? o->generation : o->key;
+
 		seq_printf(m, "%s\t%d\t0x%llx\t0x%llx\t0x%llx\t0x%llx\t0x%llx\t%llu\t",
-			   nl_kind_name[o->kind], o->tgid, o->key,
+			   nl_kind_name[o->kind], o->tgid, key,
 			   o->a, o->b, o->c, o->d,
 			   (now - o->t_ns) / NSEC_PER_MSEC);
 		if (o->owner)
 			seq_printf(m, "%p\t", o->owner);	/* hashed id */
 		else
 			seq_puts(m, "-\t");
-		seq_printf(m, "%s\t", o->ring[0] ? o->ring : "-");
-		seq_escape(m, o->comm, "\t\n\\");
-		seq_putc(m, '\n');
+		seq_escape(m, o->ring[0] ? o->ring : "-", "\t\n\r\\");
+		seq_putc(m, '\t');
+		seq_escape(m, o->comm, "\t\n\r\\");
+		seq_printf(m, "\t%llu\n", o->generation);
 	}
 	spin_unlock_irqrestore(&nl_lock, flags);
 	return 0;
@@ -1045,6 +1057,8 @@ static int stats_show(struct seq_file *m, void *v)
 		   (s64)atomic64_read(&nl_jobs_err),
 		   (s64)atomic64_read(&nl_jobs_late),
 		   (s64)atomic64_read(&nl_jobs_aborted));
+	seq_printf(m, "instance_ns=%llu sampled_ns=%llu\n",
+		   nl_instance_ns, ktime_get_ns());
 	return 0;
 }
 DEFINE_SHOW_ATTRIBUTE(stats);
@@ -1085,6 +1099,7 @@ static int __init nl_init(void)
 	int total = ARRAY_SIZE(nl_hooks) + 1 + ARRAY_SIZE(nl_kprobes);
 	int i, r, ok = 0;
 
+	nl_instance_ns = ktime_get_ns();
 	/* Removal hooks first, so nothing is recorded that we can't retire. */
 	for (i = 0; i < ARRAY_SIZE(nl_kprobes); i++) {
 		r = register_kprobe(&nl_kprobes[i]);

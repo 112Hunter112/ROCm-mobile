@@ -1,9 +1,10 @@
 //! Parser for the tab-separated `objects` file of the nooks_ledger module.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Columns the module prints. A mismatch means module and tool are out of step.
 pub const HEADER: &str = "kind\ttgid\tkey\ta\tb\tc\td\tage_ms\towner\tring\tcomm";
+const WITH_GENERATION: &str = "kind\ttgid\tkey\ta\tb\tc\td\tage_ms\towner\tring\tcomm\tgeneration";
 
 const DOMAIN_GTT: u64 = 0x2; // AMDGPU_GEM_DOMAIN_GTT
 const DOMAIN_VRAM: u64 = 0x4; // AMDGPU_GEM_DOMAIN_VRAM
@@ -24,6 +25,7 @@ pub struct Object {
     pub owner: String,
     pub ring: String,
     pub comm: String,
+    pub generation: Option<u64>,
 }
 
 /// What makes an object the same one across two snapshots.
@@ -72,10 +74,17 @@ fn dec<T: std::str::FromStr>(s: &str) -> Result<T, String> {
         .map_err(|_| format!("expected a number, got {s:?}"))
 }
 
-fn parse_line(line: &str) -> Result<Object, String> {
+fn parse_line(line: &str, columns: usize) -> Result<Object, String> {
     let f: Vec<&str> = line.split('\t').collect();
-    if f.len() != 11 {
-        return Err(format!("expected 11 fields, got {}", f.len()));
+    if f.len() != columns {
+        return Err(format!("expected {columns} fields, got {}", f.len()));
+    }
+    let generation = f.get(11).map(|v| dec(v)).transpose()?;
+    if generation == Some(0) {
+        return Err("zero object generation".into());
+    }
+    if f[0].is_empty() || f[8].is_empty() || line.chars().any(|c| c.is_control() && c != '\t') {
+        return Err("invalid object kind, owner or control character".into());
     }
     Ok(Object {
         kind: f[0].into(),
@@ -89,18 +98,33 @@ fn parse_line(line: &str) -> Result<Object, String> {
         owner: f[8].into(),
         ring: f[9].into(),
         comm: f[10].into(),
+        generation,
     })
 }
 
 pub fn parse(text: &str) -> Result<Vec<Object>, String> {
     let mut lines = text.lines();
-    if lines.next() != Some(HEADER) {
-        return Err("not an objects file: unexpected header".into());
+    let columns = match lines.next() {
+        Some(HEADER) => 11,
+        Some(WITH_GENERATION) => 12,
+        _ => return Err("not an objects file: unexpected header".into()),
+    };
+    let mut objects = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut bytes = 0_u64;
+    for (i, line) in lines.enumerate() {
+        let number = i + 2;
+        let object = parse_line(line, columns).map_err(|e| format!("line {number}: {e}"))?;
+        if !seen.insert(object.id()) {
+            return Err(format!("line {number}: duplicate object key"));
+        }
+        bytes = bytes
+            .checked_add(object.vram())
+            .and_then(|n| n.checked_add(object.gtt()))
+            .ok_or_else(|| format!("line {number}: memory total exceeds u64"))?;
+        objects.push(object);
     }
-    lines
-        .enumerate()
-        .map(|(i, l)| parse_line(l).map_err(|e| format!("line {}: {e}", i + 2)))
-        .collect()
+    Ok(objects)
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -132,13 +156,15 @@ pub fn by_process(objects: &[Object]) -> BTreeMap<u32, Process> {
 
 /// Objects only in `new`, and objects only in `old`.
 ///
-/// Keys are reused, so a younger object under an old key counts as both.
-/// `age_ms` runs on the same clock in both snapshots, so an object that
-/// survived can only have grown older.
+/// A generation change identifies reuse even within the same millisecond.
+/// Legacy snapshots have only age, which can miss a fast recycle.
 pub fn diff<'a>(old: &'a [Object], new: &'a [Object]) -> (Vec<&'a Object>, Vec<&'a Object>) {
     let before: BTreeMap<Id, &Object> = old.iter().map(|o| (o.id(), o)).collect();
     let after: BTreeMap<Id, &Object> = new.iter().map(|o| (o.id(), o)).collect();
-    let same = |x: &Object, y: &Object| y.age_ms >= x.age_ms;
+    let same = |x: &Object, y: &Object| match (x.generation, y.generation) {
+        (Some(a), Some(b)) => a == b,
+        _ => y.age_ms >= x.age_ms,
+    };
 
     let added = after
         .iter()
@@ -198,6 +224,36 @@ mod tests {
         let keys = |v: Vec<&Object>| v.iter().map(|o| o.key).collect::<Vec<_>>();
         assert_eq!(keys(added), [2, 4]);
         assert_eq!(keys(gone), [2, 3]);
+    }
+
+    #[test]
+    fn generation_identifies_reuse_even_when_age_increases() {
+        let snap = |generation, age| {
+            let object = row("buf_drm", 7, 3, 4096, 4, age);
+            parse(&format!("{WITH_GENERATION}\n{object}\t{generation}\n")).unwrap()
+        };
+        let first = snap(2, 4);
+        let retained = snap(2, 9);
+        let replaced = snap(3, 9);
+        assert_eq!(diff(&first, &retained), (vec![], vec![]));
+        let (added, gone) = diff(&first, &replaced);
+        assert_eq!(added[0].generation, Some(3));
+        assert_eq!(gone[0].generation, Some(2));
+    }
+
+    #[test]
+    fn rejects_inconsistent_snapshots() {
+        let a = row("buf_drm", 1, 1, u64::MAX, 4, 0);
+        let b = row("buf_drm", 1, 2, 1, 4, 0);
+        for bad in [
+            format!("{HEADER}\n{a}\n{a}"),
+            format!("{HEADER}\n{a}\n{b}"),
+            format!("{WITH_GENERATION}\n{a}"),
+            format!("{WITH_GENERATION}\n{a}\t0"),
+            format!("{HEADER}\n{a}\x1b"),
+        ] {
+            assert!(parse(&bad).is_err());
+        }
     }
 
     #[test]

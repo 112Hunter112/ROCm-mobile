@@ -29,8 +29,11 @@ perfect match proves complete device coverage.
 ## Snapshot identity
 
 Compare only captures from the same module instance. An object's kind, owner,
-process ID and key identify it. A decreased age indicates the key was reused.
-Two lifetimes of a rapidly recycled key may still look identical between
-samples. The list can also change while the kernel enumerates it.
+process ID and key identify it. The ledger assigns a new generation number
+whenever it creates an object. A new generation at the same key counts as
+one disappearance and one creation, even when the age increases. The older
+11-column format still works, using a decrease in age as a weaker signal.
+The list can change while the kernel enumerates it. The parser rejects
+duplicate keys, mixed layouts and memory totals that cannot be represented.
 
 This package is distributed under [GPL-2.0-only](../../LICENSES/GPL-2.0-only.txt).

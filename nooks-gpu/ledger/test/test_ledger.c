@@ -32,7 +32,7 @@ static int failures;
 } while (0)
 
 struct row {
-	unsigned long long key, a, b, c, d;
+	unsigned long long key, a, b, c, d, generation;
 	char comm[64];
 };
 
@@ -50,14 +50,14 @@ static int rows(const char *kind, unsigned long long key, struct row *out)
 		exit(1);
 	}
 	while (fgets(line, sizeof(line), f)) {
-		if (sscanf(line, "%31[^\t]\t%d\t%llx\t%llx\t%llx\t%llx\t%llx\t%llu\t%63[^\t]\t%31[^\t]\t%63[^\n]",
+		if (sscanf(line, "%31[^\t]\t%d\t%llx\t%llx\t%llx\t%llx\t%llx\t%llu\t%63[^\t]\t%31[^\t]\t%63[^\t]\t%llu",
 			   k, &tgid, &r.key, &r.a, &r.b, &r.c, &r.d, &age,
-			   file, ring, r.comm) != 11)
+			   file, ring, r.comm, &r.generation) != 12)
 			continue;
 		if (tgid != getpid() || strcmp(k, kind))
 			continue;
 		n++;
-		if (out && r.key == key)
+		if (out && (r.key == key || (!key && !strcmp(kind, "job"))))
 			*out = r;
 	}
 	fclose(f);
@@ -130,6 +130,7 @@ static void test_gem(int fd)
 	CHECK(h);
 	CHECK(rows("buf_drm", h, &r) == 1);
 	CHECK(r.a == 1 << 20 && r.b == AMDGPU_GEM_DOMAIN_VRAM);
+	CHECK(r.generation != 0);
 	CHECK(!gem_create(fd, 0, 0));		/* fails: nothing recorded */
 	CHECK(rows("buf_drm", 0, NULL) == 1);
 
@@ -227,6 +228,7 @@ static void test_ctx(int fd)
 
 static void test_jobs(int fd)
 {
+	struct row job = { 0 };
 	long long done = stat_of("jobs_done"), err = stat_of("jobs_err");
 	long long late = stat_of("jobs_late"), gone = stat_of("jobs_aborted");
 	int i;
@@ -246,6 +248,8 @@ static void test_jobs(int fd)
 	CHECK(!cs(fd, JOB_HANG));
 	usleep(200000);
 	CHECK(rows("job", 0, NULL) == 1);	/* a hung job does stay */
+	CHECK(rows("job", 0, &job) == 1);
+	CHECK(job.key != 0 && job.key == job.generation);
 	CHECK(!cs(fd, JOB_UNHANG));
 	usleep(200000);
 	CHECK(rows("job", 0, NULL) == 0);
