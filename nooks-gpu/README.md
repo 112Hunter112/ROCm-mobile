@@ -1,5 +1,8 @@
 # nooks_gpu — per-process amdgpu state tracker
 
+> For per-object state rather than event counts on amdgpu, see
+> [`ledger/`](ledger/README.md).
+
 Phase 1 of the Nooks-GPU project (see `docs/nooks-gpu-project-outline.md`):
 a passive observation layer in the spirit of Shadow Drivers (OSDI '04),
 implemented with kprobes so it loads on a **stock kernel with no patches**.
@@ -66,13 +69,12 @@ supported path is a Linux VM with `profile=generic` (virtio-gpu).
 
 ## Status / caveats (honest)
 
-- Compile-tested against stock Ubuntu 24.04 headers (6.8.0-generic).
+- Compile-tested against Ubuntu 6.8.0-147-generic and 7.0.0-43-generic.
 - **Not yet run on real RDNA2 hardware** — that is the immediate next step
   and requires the RX 6800M machine.
 - The live-BO number is an estimate from create/close counts, not a handle
   set: it can drift on multi-DRM-driver systems (`drm_gem_close_ioctl` is
   core-DRM and counts closes for any driver), and it does not observe
-  buffers freed implicitly at process exit. A true per-handle table (capture
-  the returned handle in the kretprobe) is the next step.
-- `kfd_ioctl` counts all ROCm ioctls as one class; per-command decoding of
-  the KFD ABI is planned.
+  buffers freed implicitly at process exit. The separate ledger tracks handles,
+  teardown, and individual KFD allocation and queue calls.
+- `kfd_ioctl` in this event counter counts all ROCm ioctls as one class.

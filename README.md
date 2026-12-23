@@ -7,7 +7,16 @@ the amdgpu driver.
 
 - `docs/nooks-gpu-project-outline.md` — full project outline, related work,
   phases, and evaluation plan.
-- `nooks-gpu/` — Phase 1: kprobes-based per-process GPU state tracker with a
-  debugfs interface; loads on a stock kernel, no patches.
+- [Event tracker](nooks-gpu/) — per-process activity and return codes.
+- [Object ledger](nooks-gpu/ledger/) — live buffers, mappings, contexts,
+  queues, jobs and reset observations. The [VM tests](nooks-gpu/ledger/test/)
+  exercise the tracker without passing a GPU through to the guest.
 - `kernel/layer2_pm/` — earlier ROCm-Mobile Layer 2 exploration (power
   management, workload classification, memory tiering), kept for reference.
+
+## Licensing
+
+The [MIT license](LICENSE) covers the repository's original work unless a
+file or component names another license. The Nooks kernel modules and mock
+driver carry the Linux `GPL-2.0` identifier for [GPL version 2 only](LICENSES/GPL-2.0-only.txt).
+See the [Linux licensing rules](https://docs.kernel.org/process/license-rules.html).

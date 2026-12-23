@@ -1,0 +1,10 @@
+# Kernel builds and scripts must also work in Windows checkouts used by WSL.
+*.sh text eol=lf
+Makefile text eol=lf
+*.c text eol=lf
+*.h text eol=lf
+*.rs text eol=lf
+*.py text eol=lf
+*.tsv text eol=lf
+*.jsonl text eol=lf
+*.pdf binary
