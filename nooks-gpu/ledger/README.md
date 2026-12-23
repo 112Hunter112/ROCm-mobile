@@ -54,7 +54,27 @@ reader pins the module. A guest failure, kernel warning with a stack trace,
 missing completion marker or timeout fails the host command.
 
 Set `NOOKSCTL` to the path of a statically linked x86-64 Linux reader to also
-verify summary and diff output against objects owned by the mock client.
+verify summary, diff, recording and reset reports against live mock clients.
+
+### Controlled job failures
+
+After the stress run, the guest submits one job at a time and checks the
+change in **all four** outcome counters after each submission. It repeats
+the following sequence 40 times. Each case must leave no pending job.
+
+| Input from the mock | Observation required |
+|---|---|
+| Normal completion | One more `jobs_done` |
+| Scheduler returns `-EIO` | One more `jobs_err` |
+| The fence alone carries `-ECANCELED` | One more `jobs_err` |
+| Submission aborts before dispatch | Caller receives `-EAGAIN` and one more `jobs_aborted` |
+| Completion bypasses the normal callback | Cleanup adds one to `jobs_late` |
+| Hold a fence, mark a reset, release it | A live job at the marker, then one more `jobs_done` |
+
+The held job and a 4 KiB buffer must appear in the last 32 markers after the
+reset ring wraps. The harness checks sequence numbers, timestamps, reporting
+PID and live counts. A marker calls the mock driver's notification function.
+Only the explicit release completes the job. No hardware reset is requested.
 
 ### Guest results from December 23, 2026
 

@@ -173,7 +173,8 @@ static struct dma_fence *mock_run_job(struct drm_sched_job *base)
 			return ERR_PTR(-ENOMEM);
 		dma_fence_init(f, &mock_fence_ops, &mock_fence_lock,
 			       dma_fence_context_alloc(1), 1);
-		mock->hung = dma_fence_get(f);
+		/* The ioctl thread may release the fence as soon as it sees it. */
+		smp_store_release(&mock->hung, dma_fence_get(f));
 		return f;
 	default:
 		return dma_fence_get_stub();
@@ -235,11 +236,12 @@ static int mock_cs_ioctl(struct drm_device *dev, void *data,
 	if (mode == MOCK_RESET)
 		return amdgpu_device_gpu_recover(mock, NULL, NULL);
 	if (mode == MOCK_JOB_UNHANG) {
-		if (!mock->hung)
+		struct dma_fence *f = xchg(&mock->hung, NULL);
+
+		if (!f)
 			return -ENOENT;
-		dma_fence_signal(mock->hung);
-		dma_fence_put(mock->hung);
-		mock->hung = NULL;
+		dma_fence_signal(f);
+		dma_fence_put(f);
 		return 0;
 	}
 

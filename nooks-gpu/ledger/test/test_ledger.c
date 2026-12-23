@@ -120,6 +120,137 @@ static int cs(int fd, int mode)
 	return xioctl(fd, DRM_IOCTL_AMDGPU_CS, &c);
 }
 
+enum outcome { DONE, ERROR, LATE, ABORTED, OUTCOMES };
+
+static int counts(long long n[OUTCOMES])
+{
+	char line[256];
+	FILE *f = fopen(DIR "stats", "r");
+
+	if (!f)
+		return -1;
+	while (fgets(line, sizeof(line), f)) {
+		if (sscanf(line, "jobs_done=%lld jobs_err=%lld jobs_late=%lld jobs_aborted=%lld",
+			   &n[DONE], &n[ERROR], &n[LATE], &n[ABORTED]) == OUTCOMES) {
+			fclose(f);
+			return 0;
+		}
+	}
+	fclose(f);
+	return -1;
+}
+
+/* A single submitter lets us match each injection to exactly one outcome. */
+static int fault_trial(int fd, int mode, enum outcome expected)
+{
+	long long before[OUTCOMES], after[OUTCOMES];
+	int i, j, ret;
+
+	if (counts(before) || cs(fd, mode) != (mode == JOB_ABORT ? -EAGAIN : 0))
+		return -1;
+	if (mode == JOB_HANG) {
+		if (rows("job", 0, NULL) != 1 || cs(fd, RESET) ||
+		    rows("job", 0, NULL) != 1)
+			return -1;
+		/* The scheduler may not have published the held fence yet. */
+		for (i = 0; i < 2000; i++) {
+			ret = cs(fd, JOB_UNHANG);
+			if (ret != -ENOENT)
+				break;
+			usleep(1000);
+		}
+		if (ret)
+			return -1;
+	}
+	for (i = 0; i < 2000; i++) {
+		if (counts(after))
+			return -1;
+		if (after[expected] != before[expected])
+			break;
+		usleep(1000);
+	}
+	before[expected]++;
+	for (j = 0; j < OUTCOMES; j++)
+		if (after[j] != before[j])
+			return -1;
+	return rows("job", 0, NULL) == 0 ? 0 : -1;
+}
+
+/* After 40 markers the 32-entry ring must contain only our last 32. */
+static int reset_window(unsigned long long first)
+{
+	FILE *f = fopen(DIR "resets", "r");
+	char line[512];
+	unsigned long long seq, when, prev = 0, last = 0;
+	int owner, buffers, jobs, n = 0;
+
+	if (!f)
+		return -1;
+	if (!fgets(line, sizeof(line), f))
+		goto bad;
+	while (fgets(line, sizeof(line), f)) {
+		if (sscanf(line, "%llu %llu device %d %d 0 0 0 0 0 0 %d",
+			   &seq, &when, &owner, &buffers, &jobs) != 5 ||
+		    owner != getpid() || buffers != 1 || jobs != 1 ||
+		    (!n && seq != first) || (n && (seq != prev + 1 || when <= last)))
+			goto bad;
+		prev = seq;
+		last = when;
+		n++;
+	}
+	if (n == 32 && !ferror(f)) {
+		fclose(f);
+		return 0;
+	}
+bad:
+	fclose(f);
+	return -1;
+}
+
+static int test_faults(int fd)
+{
+	static const struct {
+		const char *name;
+		int mode;
+		enum outcome outcome;
+	} cases[] = {
+		{ "normal", JOB_OK, DONE },
+		{ "io_error", JOB_ERR, ERROR },
+		{ "cancel", JOB_CANCELED, ERROR },
+		{ "abort", JOB_ABORT, ABORTED },
+		{ "late", JOB_LATE, LATE },
+		{ "hold_reset_release", JOB_HANG, DONE },
+	};
+	const char *labels[] = { "done", "error", "late", "aborted" };
+	unsigned int h = gem_create(fd, 4096, AMDGPU_GEM_DOMAIN_GTT);
+	unsigned int i, j;
+	unsigned long long seq, start = 0;
+	char line[512];
+	FILE *f = fopen(DIR "resets", "r");
+
+	if (!h || !f)
+		return 1;
+	while (fgets(line, sizeof(line), f))
+		if (sscanf(line, "%llu", &seq) == 1)
+			start = seq + 1;
+	fclose(f);
+	for (i = 0; i < 40; i++) {
+		for (j = 0; j < sizeof(cases) / sizeof(cases[0]); j++) {
+			if (fault_trial(fd, cases[j].mode, cases[j].outcome)) {
+				printf("FAIL fault %s trial %u\n", cases[j].name, i + 1);
+				return 1;
+			}
+		}
+	}
+	if (reset_window(start + i - 32) || gem_close(fd, h) || stat_of("objects") != 0)
+		return 1;
+	for (j = 0; j < sizeof(cases) / sizeof(cases[0]); j++)
+		printf("fault case=%s outcome=%s verified=%u\n",
+		       cases[j].name, labels[cases[j].outcome], i);
+	puts("fault reset window: 32/32 markers verified");
+	return 0;
+}
+
 static void test_gem(int fd)
 {
 	struct row r = { 0 };
@@ -503,6 +634,8 @@ int main(int argc, char **argv)
 	}
 	if (argc > 1 && !strcmp(argv[1], "traffic"))
 		return traffic(fd);
+	if (argc > 1 && !strcmp(argv[1], "faults"))
+		return test_faults(fd);
 	if (argc > 1 && !strcmp(argv[1], "reset-marker"))
 		return cs(fd, RESET) != 0;
 	if (argc > 1 && !strcmp(argv[1], "hold")) {

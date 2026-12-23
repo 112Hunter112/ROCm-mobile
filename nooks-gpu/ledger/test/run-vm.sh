@@ -109,6 +109,11 @@ if [ -x /t/nooksctl ]; then
 	grep -q 'peak_objects=2 reset_records=1' /t/report
 	awk -v pid="$holder" '$1 == pid && $2 == 2 && $3 == 0 && $4 == 2 && $5 == 0 && $6 == 67108864 {ok=1} END {exit !ok}' /t/report
 fi
+echo "== controlled scheduler faults"
+/t/test_ledger faults
+cat $D/stats
+grep -q '^objects=0 dropped=0 replaced=0 unknown_frees=0$' $D/stats
+awk '$2 == "yes" && $4 != 0 {exit 1}' $D/stats
 /t/test_ledger traffic >/t/traffic.log & client=$!
 ready /t/traffic.log "$client"
 for i in 1 2 3 4 5; do
@@ -142,6 +147,7 @@ timeout "${VM_TIMEOUT:-480}" "${QEMU:-qemu-system-x86_64}" ${QEMU_ARGS:-} \
 	-kernel "$VMLINUZ" -initrd "$W/initrd" \
 	-append "console=ttyS0 quiet panic=-1 oops=panic loglevel=3" | stdbuf -oL tr -d '\r' | tee "$W/out"
 grep -qx 'RESULT: all checks passed' "$W/out"
+grep -qx 'fault reset window: 32/32 markers verified' "$W/out"
 grep -qx '== reload under load: ok' "$W/out"
 grep -qx '== end' "$W/out"
 if grep -Eq 'RESULT: guest failed|BUG:|WARNING: CPU:|Oops:|Kernel panic|Call Trace:|soft lockup|general protection fault' "$W/out"; then
