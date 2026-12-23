@@ -18,3 +18,5 @@ __pycache__/
 /opt/*.jsonl
 /opt/results.md
 /captures/
+*.nooks
+!/nooks-gpu/nooksctl/examples/mock-reset.nooks

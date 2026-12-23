@@ -192,12 +192,13 @@ Scoped, in increasing ambition:
   against a mock driver. [Guest transcripts](../nooks-gpu/ledger/README.md)
   show the coverage and deliberate job failures. This version still needs
   a physical GPU run.
-- **Not yet done**: coverage against the kernel's own accounting, workload
-  characterization (Phase 2), fault injection (Phase 3), recovery (Phase 4),
-  and any paper text. `nooks_ledger` records live state at each reset, which is
-  a first piece of the Phase 4 observatory, but no real reset has been captured.
-  Claims about results should not be made until the corresponding phase has
-  actually run.
+- **Workload and reset analysis**: [nooksctl](../nooks-gpu/nooksctl/)
+  records workload samples and reports hook rates, per-process memory peaks,
+  object turnover and observed changes around reset events. The example
+  captures a mock notification and deliberate process exit in QEMU.
+- **Still open**: compare with real kernel accounting, characterize physical
+  workloads, measure fault outcomes and establish application recovery on a
+  Radeon. No physical reset has been captured with this ledger.
 
 ## References
 

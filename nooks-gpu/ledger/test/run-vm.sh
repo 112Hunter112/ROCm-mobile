@@ -52,7 +52,7 @@ mount -t debugfs g /sys/kernel/debug
 D=/sys/kernel/debug/nooks_ledger
 ready() {
 	i=0
-	until grep -q ready "$1"; do
+	until grep -q "${3:-ready}" "$1"; do
 		kill -0 "$2"
 		i=$((i+1))
 		[ "$i" -lt 100 ] || exit 1
@@ -92,8 +92,22 @@ if [ -x /t/nooksctl ]; then
 	/t/nooksctl diff /t/before /t/after >/t/diff
 	cat /t/diff
 	grep -qx '2 created, 0 gone, 2 live' /t/diff
+	# A mock notification while the holder is alive, followed by an
+	# explicit process exit. The driver has not reset a physical GPU.
+	/t/nooksctl record /t/window.nooks 3 1500 >/t/record.log & recorder=$!
+	ready /t/record.log "$recorder" 'sample 1/3'
+	/t/test_ledger reset-marker
 	kill "$holder"
 	wait "$holder" || [ "$?" = 143 ]
+	wait "$recorder"
+	[ "$(stat -c %a /t/window.nooks)" = 600 ]
+	echo "== capture begin"
+	cat /t/window.nooks
+	echo "== capture end"
+	/t/nooksctl report /t/window.nooks >/t/report
+	cat /t/report
+	grep -q 'peak_objects=2 reset_records=1' /t/report
+	awk -v pid="$holder" '$1 == pid && $2 == 2 && $3 == 0 && $4 == 2 && $5 == 0 && $6 == 67108864 {ok=1} END {exit !ok}' /t/report
 fi
 /t/test_ledger traffic >/t/traffic.log & client=$!
 ready /t/traffic.log "$client"

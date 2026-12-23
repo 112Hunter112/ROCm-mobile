@@ -1,6 +1,8 @@
 //! nooksctl: userspace companion of the nooks_ledger kernel module.
 
+mod capture;
 mod ledger;
+mod report;
 mod truth;
 
 use std::collections::BTreeMap;
@@ -9,11 +11,14 @@ use std::process::ExitCode;
 use std::{env, fs};
 
 const OBJECTS: &str = "/sys/kernel/debug/nooks_ledger/objects";
+const LEDGER: &str = "/sys/kernel/debug/nooks_ledger";
 const USAGE: &str = "\
 usage:
   nooksctl summary [FILE]   tracked GPU state per process
   nooksctl check            compare tracked VRAM with the kernel's own numbers
   nooksctl diff OLD NEW     objects created and destroyed between two snapshots
+  nooksctl record FILE COUNT GAP_MS   save a private capture with at least two samples
+  nooksctl report FILE       analyze object changes, hook rates and reset windows
 
 FILE, OLD and NEW are saved copies of the module's objects file:
   sudo cat /sys/kernel/debug/nooks_ledger/objects > before.tsv
@@ -53,6 +58,7 @@ fn summary(path: &str) -> Result<(), String> {
 }
 
 fn check() -> Result<(), String> {
+    let mut compared = 0;
     println!(
         "{:>7}  {:<16} {:<4} {:>12} {:>12} {:>8}",
         "tgid", "process", "path", "ledger MiB", "kernel MiB", "seen"
@@ -71,6 +77,7 @@ fn check() -> Result<(), String> {
                 0 => "-".into(),
                 k => format!("{:.1}%", 100.0 * ours as f64 / k as f64),
             };
+            compared += 1;
             println!(
                 "{tgid:>7}  {:<16} {path:<4} {:>12.1} {:>12.1} {seen:>8}",
                 p.comm,
@@ -79,7 +86,13 @@ fn check() -> Result<(), String> {
             );
         }
     }
-    println!("\nBelow 100%: buffers made before the module loaded, imported, or made by the driver itself.");
+    if compared == 0 {
+        println!("No comparable VRAM rows. Coverage is unavailable.");
+        return Ok(());
+    }
+    println!(
+        "\nBuffers made before module load, imported or created internally can reduce coverage."
+    );
     println!("Both sides are read at slightly different times, so busy processes wobble.");
     Ok(())
 }
@@ -112,6 +125,12 @@ fn main() -> ExitCode {
         ["summary", file] => summary(file),
         ["check"] => check(),
         ["diff", old, new] => diff(old, new),
+        ["record", path, count, gap] => {
+            capture::record(Path::new(LEDGER), Path::new(path), count, gap)
+        }
+        ["report", path] => capture::open(Path::new(path))
+            .and_then(report::analyze)
+            .map(|summary| print!("{summary}")),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);

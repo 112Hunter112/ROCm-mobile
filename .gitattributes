@@ -6,6 +6,7 @@ Makefile text eol=lf
 *.rs text eol=lf
 *.py text eol=lf
 *.tsv text eol=lf
+*.nooks text eol=lf
 *.jsonl text eol=lf
 opt/results/* -text
 *.pdf binary

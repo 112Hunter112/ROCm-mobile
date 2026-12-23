@@ -503,6 +503,8 @@ int main(int argc, char **argv)
 	}
 	if (argc > 1 && !strcmp(argv[1], "traffic"))
 		return traffic(fd);
+	if (argc > 1 && !strcmp(argv[1], "reset-marker"))
+		return cs(fd, RESET) != 0;
 	if (argc > 1 && !strcmp(argv[1], "hold")) {
 		if (!gem_create(fd, 64 << 20, AMDGPU_GEM_DOMAIN_VRAM) ||
 		    !gem_create(fd, 16 << 20, AMDGPU_GEM_DOMAIN_GTT))
