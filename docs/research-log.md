@@ -11,13 +11,43 @@ source and results entered this branch. The dates below refer to 2026.
 | October 1–4, 6, 9, 11, 13, 15, 16, 19, 25, 27 | Continued Linux implementation and iteration | Author's retrospective activity dates |
 | Through late November | Iteration on tracking and workload experiments | Author's account, followed by a preserved Linux snapshot |
 | November 26 | Earlier ledger, KFD tests, HIP kernels, model experiments and paired timing data | Six Linux source archives and saved run logs |
-| December 15 | Windows import, revised ledger, Rust reader, VM work and JAX CPU experiments | Imported source, build artifacts and dated project notes |
-| December 23 | Rebuilt the tracker for two Ubuntu kernels and checked the imported measurement files | Branch commits and local reruns |
+| December 15 | Windows copies of the revised ledger, Rust reader, VM work and JAX CPU experiments | Imported source, build artifacts and dated project notes |
+| December 23 | Rebuilt the tracker for two Ubuntu kernels, checked the preserved data, added fault and replay tests and compared optimizers | Branch commits and local reruns |
 
 November 26 is a snapshot date. The archives contain successive versions of
 the source without the original Git objects. The September and October dates
 identify work sessions. The available files cannot assign a particular diff
 or commit count to each session.
+
+## Development windows reported by the author
+
+Parth supplied these ranges after reviewing the components. The day column
+counts calendar days in each inclusive range. Several efforts overlapped.
+The estimates sum to **270**. The original individual commits and their
+time of day are unavailable, so these counts cannot be verified from Git.
+
+| Work | 2026 window | Days | Estimated commits |
+|---|---|---:|---:|
+| Original object tracker, KFD client and tracing script | Sep 11–24 | 14 | 38 |
+| Memory tiering follow-up on `smu13_mem_tiering.c` | Sep 18–26 | 9 | 22 |
+| Benchmark harness (`bench.py`), model inference and quantization | Sep 25–Oct 5 | 11 | 28 |
+| GPU profiling | Oct 1–6 | 6 | 14 |
+| HIP matrix-vector kernels | Oct 5–11 | 7 | 16 |
+| Tiled matrix multiplication | Oct 9–15 | 7 | 18 |
+| LoRA training and evaluation | Oct 14–23 | 10 | 26 |
+| Tracker overhead experiment and logs | Oct 20–25 | 6 | 15 |
+| Per-handle ledger, mappings, jobs and reset tracking | Oct 22–Nov 2 | 12 | 30 |
+| Rust snapshot reader | Oct 30–Nov 6 | 8 | 20 |
+| Mock driver and QEMU tests | Nov 5–14 | 10 | 24 |
+| JAX and Optax scanned optimizer | Nov 12–19 | 8 | 19 |
+
+The public memory tiering history starts on
+[June 16](https://github.com/112Hunter112/ROCm-mobile/commit/082ae95)
+and includes a [June 28 revision](https://github.com/112Hunter112/ROCm-mobile/commit/5967abf).
+The surviving copy matches the June revision. The September range records
+a later work period. The November mock test window refers to the original
+driver and guest harness. The offline `verify_vm.py` validator, repeated
+fault matrix and cooperative replay experiment were written in December.
 
 ## What survived the transfer
 
@@ -27,6 +57,8 @@ inference, profiling, HIP matrix-vector kernels and tiled matrix multiplication.
 They predate the current split between the `nooks_gpu` event counter and
 `nooks_ledger`. The old measurements describe that earlier system.
 
-The later reader, ledger changes and JAX tests belong to the December work.
-Keep results associated with the code that produced them. A passing mock
+The author recalls transferring the project by email and making further
+edits with Claude in December. File timestamps from that transfer cannot
+establish when a component was first written. December reruns and changes
+to the ledger, reader and optimizer have their own dates. A passing mock
 test cannot establish a hardware recovery rate.
