@@ -11,6 +11,8 @@ the amdgpu driver.
 - [Object ledger](nooks-gpu/ledger/) — live buffers, mappings, contexts,
   queues, jobs and reset observations. The [VM tests](nooks-gpu/ledger/test/)
   exercise the tracker without passing a GPU through to the guest.
+- [nooksctl](nooks-gpu/nooksctl/) — a Rust tool for reading, comparing and
+  checking snapshots. It can analyze saved data on a laptop without ROCm.
 - `kernel/layer2_pm/` — earlier ROCm-Mobile Layer 2 exploration (power
   management, workload classification, memory tiering), kept for reference.
 
@@ -19,4 +21,5 @@ the amdgpu driver.
 The [MIT license](LICENSE) covers the repository's original work unless a
 file or component names another license. The Nooks kernel modules and mock
 driver carry the Linux `GPL-2.0` identifier for [GPL version 2 only](LICENSES/GPL-2.0-only.txt).
+The Rust reader uses the equivalent `GPL-2.0-only` SPDX identifier.
 See the [Linux licensing rules](https://docs.kernel.org/process/license-rules.html).

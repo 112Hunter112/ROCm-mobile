@@ -28,6 +28,9 @@ Save an object snapshot with
 `sudo cat /sys/kernel/debug/nooks_ledger/objects > before.tsv`. It can contain
 process names and addresses. Keep raw captures private.
 
+Use [`nooksctl`](../nooksctl/) to summarize a snapshot, compare two files,
+or check live VRAM totals against the kernel's DRM and KFD accounting.
+
 ## Test without a GPU
 
 `test/run-vm.sh` boots a throwaway QEMU VM. It loads the module with no GPU

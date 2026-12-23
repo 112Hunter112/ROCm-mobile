@@ -1,7 +1,7 @@
 # nooks_gpu — per-process amdgpu state tracker
 
 > For per-object state rather than event counts on amdgpu, see
-> [`ledger/`](ledger/README.md).
+> [`ledger/`](ledger/README.md) and its [Rust reader](nooksctl/README.md).
 
 Phase 1 of the Nooks-GPU project (see `docs/nooks-gpu-project-outline.md`):
 a passive observation layer in the spirit of Shadow Drivers (OSDI '04),
