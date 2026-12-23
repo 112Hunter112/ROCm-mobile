@@ -84,15 +84,48 @@ The links provide guest console excerpts from boot through the reload test.
 
 | Ubuntu kernel | Hooks attached with real driver | Mock jobs armed | Objects left at teardown | Successful reloads | Concurrent alloc/free pairs |
 |---|---:|---:|---:|---:|---:|
-| [6.8.0-147](../../docs/results/vm-6.8.0-147.txt) | 22/23 | 35,105 | 0 | 5/5 | 59,209 |
-| [7.0.0-43](../../docs/results/vm-7.0.0-43.txt) | 23/23 | 35,105 | 0 | 5/5 | 57,296 |
+| [6.8.0-147](../../docs/results/vm-6.8.0-147.txt) | 22/23 | 35,105 | 0 | 5/5 | 73,624 |
+| [7.0.0-43](../../docs/results/vm-7.0.0-43.txt) | 23/23 | 35,105 | 0 | 5/5 | 61,228 |
 
-Each workload deliberately produced two job errors, one late completion and
-one abort. The remaining 35,101 jobs completed normally. In both guests the
+The job count in the table covers the initial stress test. Each guest saw
+two deliberate errors, one late completion and one abort. The remaining
+35,101 jobs completed normally. The separate 240 controlled trials brought
+the final number of jobs to 35,345 in each guest. In both guests the
 reader saw the expected 64 MiB VRAM and 16 MiB GTT requests. The mock driver
 does not expose the real AMD accounting counters. The `check` table is empty
 in these logs. These tests measure tracking correctness under controlled
 inputs. They cannot measure recovery or throughput on a physical GPU.
+
+### Cooperative replay
+
+The [test client](test/recovery.c) reads its five ledger rows, copies a
+shared buffer to a checkpoint and emits a mock reset notification. It
+explicitly releases the old objects. It then requests fresh handles, maps
+the buffer at the original GPU virtual address, reconstructs the KFD
+allocation and queue, and checks every byte before resuming. The workload
+runs on the CPU over a Linux shared-memory GEM object in the guest.
+
+Both kernels passed 32 restorations and rejected 12 controls each. A
+missing copy, a flipped bit and an allocation error all prevented resume.
+The guest verified that cleanup left no objects, including after a partial
+rebuild. Run `python scripts/verify_vm.py` at the repository root to check
+the saved transcripts and compute the timing table. To check a new run,
+pass the path to its complete console log as an argument.
+
+| Kernel | Bytes | Trials | Checkpoint copy, ms | Build, ms | Ready, ms | Ready Q1–Q3, ms |
+|---|---:|---:|---:|---:|---:|---:|
+| 6.8 | 65,536 | 16 | 0.537 | 3.119 | 26.222 | 24.527–27.555 |
+| 6.8 | 1,048,576 | 16 | 0.926 | 20.141 | 52.264 | 50.371–54.450 |
+| 7.0 | 65,536 | 16 | 0.567 | 4.010 | 28.615 | 26.735–30.836 |
+| 7.0 | 1,048,576 | 16 | 1.049 | 22.242 | 58.594 | 56.816–63.288 |
+
+Each time is the median of successful trials, including the first run.
+The interquartile endpoints use linear interpolation. Copy measures only
+the pre-fault memory copy. Build covers opening the new devices through
+mapping the replacement dma-buf. Ready includes the marker, teardown,
+rebuild, debugfs validation, restoration and comparison. It excludes
+subsequent computation. QEMU scheduling affects these guest-clock times.
+The negative controls have zero ready time because they never resumed.
 
 ## Known limits
 
