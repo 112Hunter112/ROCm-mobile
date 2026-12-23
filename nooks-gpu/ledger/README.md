@@ -39,6 +39,34 @@ amdgpu's function names and ioctls. `test/test_ledger.c` then checks every kind
 of record. Run the script without arguments for usage. Keep the mock driver in
 the guest. It registers the same device names as the real driver.
 
+The guest must finish the object tests with no leaked objects or dropped
+records. It also unloads and reattaches the ledger five times while a client
+continuously allocates and closes buffers. Each reload must observe new calls.
+The client deliberately keeps debugfs closed during this test because an open
+reader pins the module. A guest failure, kernel warning with a stack trace,
+missing completion marker or timeout fails the host command.
+
+Set `NOOKSCTL` to the path of a statically linked x86-64 Linux reader to also
+verify summary and diff output against objects owned by the mock client.
+
+### Guest results from December 23, 2026
+
+Both runs used QEMU software emulation, four virtual CPUs, 2 GiB RAM, no
+network or GPU, and a statically linked x86-64 musl build of `nooksctl`.
+The links provide guest console excerpts from boot through the reload test.
+
+| Ubuntu kernel | Hooks attached with real driver | Mock jobs armed | Objects left at teardown | Successful reloads | Concurrent alloc/free pairs |
+|---|---:|---:|---:|---:|---:|
+| [6.8.0-147](../../docs/results/vm-6.8.0-147.txt) | 22/23 | 35,105 | 0 | 5/5 | 59,209 |
+| [7.0.0-43](../../docs/results/vm-7.0.0-43.txt) | 23/23 | 35,105 | 0 | 5/5 | 57,296 |
+
+Each workload deliberately produced two job errors, one late completion and
+one abort. The remaining 35,101 jobs completed normally. In both guests the
+reader saw the expected 64 MiB VRAM and 16 MiB GTT requests. The mock driver
+does not expose the real AMD accounting counters. The `check` table is empty
+in these logs. These tests measure tracking correctness under controlled
+inputs. They cannot measure recovery or throughput on a physical GPU.
+
 ## Known limits
 
 - State created before the module loads is invisible. `unknown_frees` in

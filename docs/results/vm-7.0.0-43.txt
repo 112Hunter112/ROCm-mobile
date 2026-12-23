@@ -1,0 +1,81 @@
+== 7.0.0-43-generic
+== no driver loaded
+5
+== real amdgpu (no GPU present)
+hook                              registered hits       nmissed
+amdgpu_gem_create_ioctl           yes        0          0
+amdgpu_gem_userptr_ioctl          yes        0          0
+drm_prime_fd_to_handle_ioctl      yes        0          0
+drm_gem_open_ioctl                yes        0          0
+amdgpu_mode_dumb_create           yes        0          0
+drm_gem_close_ioctl               yes        0          0
+amdgpu_gem_va_ioctl               yes        0          0
+amdgpu_ctx_ioctl                  yes        0          0
+kfd_ioctl_alloc_memory_of_gpu     yes        0          0
+kfd_ioctl_free_memory_of_gpu      yes        0          0
+kfd_ioctl_import_dmabuf           yes        0          0
+kfd_ioctl_create_queue            yes        0          0
+kfd_ioctl_update_queue            yes        0          0
+kfd_ioctl_destroy_queue           yes        0          0
+drm_sched_job_arm                 yes        0          0
+drm_sched_fence_finished          yes        -          0
+drm_sched_job_cleanup             yes        -          0
+drm_gem_release                   yes        -          0
+amdgpu_driver_postclose_kms       yes        -          0
+kfd_process_notifier_release      yes        -          0
+kfd_process_notifier_release_internal yes        -          0
+amdgpu_device_gpu_recover         yes        -          0
+drm_dev_wedged_event              yes        -          0
+objects=0 dropped=0 replaced=0 unknown_frees=0
+jobs_done=0 jobs_err=0 jobs_late=0 jobs_aborted=0
+== mock
+churn: left over 8 buffers (want 8), 0 jobs (want 0)
+RESULT: all checks passed
+hook                              registered hits       nmissed
+amdgpu_gem_create_ioctl           yes        70017      0
+amdgpu_gem_userptr_ioctl          yes        70001      0
+drm_prime_fd_to_handle_ioctl      yes        20002      0
+drm_gem_open_ioctl                yes        0          0
+amdgpu_mode_dumb_create           NO         0          0
+drm_gem_close_ioctl               yes        160016     0
+amdgpu_gem_va_ioctl               yes        6          0
+amdgpu_ctx_ioctl                  yes        3          0
+kfd_ioctl_alloc_memory_of_gpu     yes        4          0
+kfd_ioctl_free_memory_of_gpu      yes        3          0
+kfd_ioctl_import_dmabuf           yes        1          0
+kfd_ioctl_create_queue            yes        2          0
+kfd_ioctl_update_queue            yes        1          0
+kfd_ioctl_destroy_queue           yes        2          0
+drm_sched_job_arm                 yes        35105      0
+drm_sched_fence_finished          yes        -          0
+drm_sched_job_cleanup             yes        -          0
+drm_gem_release                   yes        -          0
+amdgpu_driver_postclose_kms       yes        -          0
+kfd_process_notifier_release      yes        -          0
+kfd_process_notifier_release_internal NO         -          0
+amdgpu_device_gpu_recover         yes        -          0
+drm_dev_wedged_event              yes        -          0
+objects=0 dropped=0 replaced=0 unknown_frees=0
+jobs_done=35101 jobs_err=2 jobs_late=1 jobs_aborted=1
+seq	t_ns	source	tgid	buf_drm	userptr	import	buf_kfd	map	ctx	queue	job	comm
+0	138060677758	device	123	1	0	0	0	0	0	0	0	test_ledger
+tgid    vram_MiB  gtt_MiB buf_drm userptr  import buf_kfd     map     ctx   queue     job  comm
+138           64       16       2       0       0       0       0       0       0       0  test_ledger
+   tgid    vram MiB     gtt MiB  process          objects
+    138        64.0        16.0  test_ledger      buf_drm=2
+   tgid  process          path   ledger MiB   kernel MiB     seen
+
+Below 100%: buffers made before the module loaded, imported, or made by the driver itself.
+Both sides are read at slightly different times, so busy processes wobble.
++ buf_drm      138 test_ledger      key=0x1 a=0x4000000 b=0x4
++ buf_drm      138 test_ledger      key=0x2 a=0x1000000 b=0x2
+2 created, 0 gone, 2 live
+Terminated
+reload 1: ok
+reload 2: ok
+reload 3: ok
+reload 4: ok
+reload 5: ok
+traffic ready
+traffic: 57296 create/close pairs
+== reload under load: ok

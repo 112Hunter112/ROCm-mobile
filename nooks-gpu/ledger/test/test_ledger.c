@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -446,18 +447,66 @@ static void test_churn(int fd)
 	CHECK(rows("buf_drm", 0, NULL) == 0);
 }
 
+static volatile sig_atomic_t stop;
+
+static void stop_traffic(int sig)
+{
+	stop = 1;
+}
+
+/*
+ * Drive the render node without opening debugfs. A debugfs reader pins
+ * the module and can make a concurrent rmmod fail with EAGAIN.
+ */
+static int traffic(int fd)
+{
+	struct sigaction action = { .sa_handler = stop_traffic, .sa_flags = SA_RESTART };
+	unsigned long n = 0;
+
+	sigemptyset(&action.sa_mask);
+	if (sigaction(SIGTERM, &action, NULL))
+		return 1;
+	while (!stop) {
+		unsigned int h = gem_create(fd, 4096, AMDGPU_GEM_DOMAIN_GTT);
+
+		if (!h || gem_close(fd, h))
+			return 1;
+		if (++n == 1) {
+			puts("traffic ready");
+			fflush(stdout);
+		}
+		/* Leave time for the other virtual CPUs under software emulation. */
+		if (n % 64 == 0)
+			usleep(1000);
+	}
+	printf("traffic: %lu create/close pairs\n", n);
+	return n == 0;
+}
+
 int main(int argc, char **argv)
 {
-	int fd = open("/dev/dri/renderD128", O_RDWR);
+	int fd;
 
+	if (access("/sys/module/amdgpu_mock", F_OK) ||
+	    !access("/sys/module/amdgpu", F_OK)) {
+		fprintf(stderr, "run only in the mock-driver VM\n");
+		return 1;
+	}
+	fd = open("/dev/dri/renderD128", O_RDWR);
 	if (fd < 0) {
 		perror("renderD128");
 		return 1;
 	}
+	if (argc > 1 && !strcmp(argv[1], "traffic"))
+		return traffic(fd);
 	if (argc > 1 && !strcmp(argv[1], "hold")) {
-		gem_create(fd, 64 << 20, AMDGPU_GEM_DOMAIN_VRAM);
-		gem_create(fd, 16 << 20, AMDGPU_GEM_DOMAIN_GTT);
+		if (!gem_create(fd, 64 << 20, AMDGPU_GEM_DOMAIN_VRAM) ||
+		    !gem_create(fd, 16 << 20, AMDGPU_GEM_DOMAIN_GTT))
+			return 1;
+		puts("buffers ready");
+		fflush(stdout);
 		pause();
+		return 0;
 	}
 	test_gem(fd);
 	test_import(fd);

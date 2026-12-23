@@ -19,7 +19,7 @@ for m in ledger mock; do
 	make -s -C "$KDIR" M="$W/$m" W=1 modules >"$W/log" 2>&1 || { cat "$W/log"; exit 1; }
 	grep -E 'warning: (unused|.*\[-W)|error' "$W/log" || true
 done
-gcc -O2 -Wall -static -pthread -o "$R/t/test_ledger" "$HERE/test_ledger.c"
+gcc -O2 -Wall -Werror -static -pthread -o "$R/t/test_ledger" "$HERE/test_ledger.c"
 cp "$W/ledger/nooks_ledger.ko" "$W/mock/amdgpu_mock.ko" "$R/t"
 [ -z "${NOOKSCTL:-}" ] || cp "$NOOKSCTL" "$R/t/nooksctl"
 
@@ -45,43 +45,91 @@ cp "$BB" "$R/bin/busybox"
 cat >"$R/init" <<'I'
 #!/bin/busybox sh
 /bin/busybox --install -s /bin
+set -eu
+trap 'echo "RESULT: guest failed"; poweroff -f' EXIT
 mount -t proc p /proc; mount -t sysfs s /sys; mount -t devtmpfs d /dev
 mount -t debugfs g /sys/kernel/debug
 D=/sys/kernel/debug/nooks_ledger
+ready() {
+	i=0
+	until grep -q ready "$1"; do
+		kill -0 "$2"
+		i=$((i+1))
+		[ "$i" -lt 100 ] || exit 1
+		sleep 0.1
+	done
+}
 echo "== $(uname -r)"
 echo "== no driver loaded"
-insmod /t/nooks_ledger.ko && { grep -c ' yes ' $D/stats; rmmod nooks_ledger; }
+insmod /t/nooks_ledger.ko
+grep -c ' yes ' $D/stats
+rmmod nooks_ledger
 echo "== real amdgpu (no GPU present)"
-modprobe amdgpu && insmod /t/nooks_ledger.ko && cat $D/stats
-rmmod nooks_ledger && rmmod amdgpu || echo "RESULT: unload failed"
+modprobe amdgpu
+insmod /t/nooks_ledger.ko
+cat $D/stats
+grep -q '^amdgpu_gem_create_ioctl .*yes ' $D/stats
+rmmod nooks_ledger
+rmmod amdgpu
 echo "== mock"
 modprobe gpu-sched; modprobe drm_shmem_helper
-insmod /t/amdgpu_mock.ko && insmod /t/nooks_ledger.ko
+insmod /t/amdgpu_mock.ko
+insmod /t/nooks_ledger.ko
 /t/test_ledger
 cat $D/stats $D/resets
+grep -q '^objects=0 dropped=0 replaced=0 unknown_frees=0$' $D/stats
+grep -q 'device.*test_ledger' $D/resets
 if [ -x /t/nooksctl ]; then
 	cat $D/objects >/t/before
-	/t/test_ledger hold & sleep 1
+	/t/test_ledger hold >/t/hold.log & holder=$!
+	ready /t/hold.log "$holder"
 	cat $D/objects >/t/after
-	cat $D/summary; /t/nooksctl summary; /t/nooksctl check
-	/t/nooksctl diff /t/before /t/after
-	kill $!; wait
+	cat $D/summary
+	/t/nooksctl summary >/t/summary
+	cat /t/summary
+	grep -Eq '64\.0 +16\.0 +test_ledger +buf_drm=2' /t/summary
+	/t/nooksctl check
+	/t/nooksctl diff /t/before /t/after >/t/diff
+	cat /t/diff
+	grep -qx '2 created, 0 gone, 2 live' /t/diff
+	kill "$holder"
+	wait "$holder" || [ "$?" = 143 ]
 fi
+/t/test_ledger traffic >/t/traffic.log & client=$!
+ready /t/traffic.log "$client"
 for i in 1 2 3 4 5; do
-	/t/test_ledger >/dev/null 2>&1 &
-	sleep 0.3; rmmod nooks_ledger; insmod /t/nooks_ledger.ko; wait
+	rmmod nooks_ledger
+	[ ! -e "$D" ]
+	insmod /t/nooks_ledger.ko
+	sleep 0.3
+	kill -0 "$client"
+	awk '$1 == "amdgpu_gem_create_ioctl" && $3 > 0 { ok=1 } END { exit !ok }' "$D/stats"
+	echo "reload $i: ok"
 done
-rmmod nooks_ledger && rmmod amdgpu_mock && echo "== reload under load: ok"
+kill "$client"
+wait "$client"
+cat /t/traffic.log
+rmmod nooks_ledger
+rmmod amdgpu_mock
+echo "== reload under load: ok"
 echo "== kernel complaints"
 dmesg | grep -E 'BUG|WARNING|Oops|RIP:|Call Trace|stall|unchecked|nooks_ledger' | grep -v 'loading out-of-tree\|verification failed'
 echo "== end"
+trap - EXIT
 poweroff -f
 I
 chmod +x "$R/init"
 (cd "$R" && find . | if command -v cpio >/dev/null; then cpio -oH newc; else "$BB" cpio -oH newc; fi) 2>/dev/null | gzip -1 >"$W/initrd"
 
-timeout "${VM_TIMEOUT:-240}" "${QEMU:-qemu-system-x86_64}" ${QEMU_ARGS:-} \
-	-accel kvm -accel tcg -cpu max -smp 4 -m 2048 -nographic -no-reboot -net none \
+accel=(-accel tcg)
+if [[ -r /dev/kvm && -w /dev/kvm ]]; then accel=(-accel kvm -accel tcg); fi
+timeout "${VM_TIMEOUT:-480}" "${QEMU:-qemu-system-x86_64}" ${QEMU_ARGS:-} \
+	"${accel[@]}" -cpu max -smp 4 -m 2048 -nographic -no-reboot -net none \
 	-kernel "$VMLINUZ" -initrd "$W/initrd" \
-	-append "console=ttyS0 quiet panic=-1 oops=panic loglevel=3" | tr -d '\r' | tee "$W/out"
-grep -q 'RESULT: all checks passed' "$W/out" && grep -q '^== end' "$W/out"
+	-append "console=ttyS0 quiet panic=-1 oops=panic loglevel=3" | stdbuf -oL tr -d '\r' | tee "$W/out"
+grep -qx 'RESULT: all checks passed' "$W/out"
+grep -qx '== reload under load: ok' "$W/out"
+grep -qx '== end' "$W/out"
+if grep -Eq 'RESULT: guest failed|BUG:|WARNING: CPU:|Oops:|Kernel panic|Call Trace:|soft lockup|general protection fault' "$W/out"; then
+	exit 1
+fi
