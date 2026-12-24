@@ -73,8 +73,8 @@ measurements and the current replay experiment have their own history.
 The public [June 16 implementation](https://github.com/112Hunter112/ROCm-mobile/commit/082ae95)
 and [June 28 revision](https://github.com/112Hunter112/ROCm-mobile/commit/5967abf) predate the September
 dates. The recovered file matches the June 28 revision byte for byte.
-These dates record the reported dates for of later work. The links
-point to the already published code.
+The September entries describe the author's recollection of follow-up work.
+The links point to the corresponding June source lines.
 
 | Section | Work day | File | Change or area reviewed |
 |---|---|---|---|
