@@ -1,0 +1,8 @@
+[package]
+name = "nooksctl"
+version = "0.1.0"
+edition = "2021"
+description = "Reads, checks and diffs the nooks_ledger kernel module's state"
+license = "GPL-2.0-only"
+
+[dependencies]

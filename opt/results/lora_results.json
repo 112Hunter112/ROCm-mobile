@@ -1,0 +1,157 @@
+{
+ "model": "Qwen/Qwen2.5-0.5B-Instruct",
+ "precision": "fp32 base (frozen) + fp32 LoRA adapters, no autocast",
+ "lora": {
+  "r": 8,
+  "alpha": 16,
+  "targets": [
+   "q_proj",
+   "k_proj",
+   "v_proj",
+   "o_proj",
+   "gate_proj",
+   "up_proj",
+   "down_proj"
+  ],
+  "trainable_params": 4399104,
+  "total_base_params": 494032768,
+  "trainable_pct": 0.8904478174208882
+ },
+ "data": {
+  "train": 240,
+  "eval": 60,
+  "eval_heldout_templates": 30
+ },
+ "optim": {
+  "AdamW_lr": 0.0002,
+  "batch": 8,
+  "epochs": 2,
+  "steps": 60
+ },
+ "baseline_acc": 0.6,
+ "baseline_acc_by_kind": {
+  "seen": 0.5333333333333333,
+  "held": 0.6666666666666666
+ },
+ "after_acc": 0.9833333333333333,
+ "after_acc_by_kind": {
+  "seen": 1.0,
+  "held": 0.9666666666666667
+ },
+ "median_step_s": 2.1129228539994074,
+ "median_fwd_s": 0.9526215819996651,
+ "median_bwd_s": 1.1520382779999636,
+ "median_opt_s": 0.0082629939997787,
+ "median_tokens_per_s": 288.3254923820212,
+ "mean_tokens_per_step": 614.0847457627119,
+ "peak_vram_gib_lora": 5.155254364013672,
+ "full_ft_estimate_gib": {
+  "mixed_precision_16B_per_param": 7.361661911010742,
+  "fp32_w4_g4_adam8": 7.361661911010742,
+  "note": "weights+grads+Adam only; activations extra"
+ },
+ "profile_one_step": {
+  "kernels_per_step": 4826,
+  "gpu_ms": 1926.339675999992,
+  "gemm_share": 0.809059235719132,
+  "top": [
+   [
+    "Cijk_Ailk_Bljk_SB_MT128x256x16_SN_1LDSB0_APM1_ABV0_ACED0_AF0EM1_AF1EM1_AMAS3_ASE_ASGT_ASLT",
+    283.9
+   ],
+   [
+    "Cijk_Ailk_Bljk_SB_MT128x128x16_SN_1LDSB0_APM1_ABV0_ACED0_AF0EM1_AF1EM1_AMAS3_ASE_ASGT_ASLT",
+    240.6
+   ],
+   [
+    "Cijk_Alik_Bljk_SB_MT128x128x16_SN_1LDSB0_APM1_ABV0_ACED0_AF0EM1_AF1EM1_AMAS3_ASE_ASGT_ASLT",
+    214.7
+   ],
+   [
+    "Cijk_Alik_Bljk_SB_MT128x256x16_SN_1LDSB0_APM1_ABV0_ACED0_AF0EM1_AF1EM1_AMAS3_ASE_ASGT_ASLT",
+    147.0
+   ],
+   [
+    "Cijk_Alik_Bljk_SB_MT128x128x16_SN_1LDSB0_APM1_ABV0_ACED0_AF0EM1_AF1EM1_AMAS3_ASE_ASGT_ASLT",
+    130.8
+   ]
+  ]
+ },
+ "losses": [
+  0.1477,
+  0.4579,
+  0.131,
+  0.1151,
+  0.1553,
+  0.0894,
+  0.1123,
+  0.0909,
+  0.1165,
+  0.0937,
+  0.0911,
+  0.0747,
+  0.0659,
+  0.0826,
+  0.0687,
+  0.0553,
+  0.0487,
+  0.0174,
+  0.0202,
+  0.0082,
+  0.0083,
+  0.0428,
+  0.001,
+  0.0224,
+  0.0423,
+  0.0004,
+  0.0269,
+  0.035,
+  0.0009,
+  0.0079,
+  0.0046,
+  0.0033,
+  0.0045,
+  0.0034,
+  0.0036,
+  0.0334,
+  0.0032,
+  0.0016,
+  0.001,
+  0.0005,
+  0.0005,
+  0.0004,
+  0.0005,
+  0.0004,
+  0.0004,
+  0.0003,
+  0.0002,
+  0.0003,
+  0.0003,
+  0.0005,
+  0.0002,
+  0.0002,
+  0.0005,
+  0.0004,
+  0.0007,
+  0.0004,
+  0.0005,
+  0.0004,
+  0.0003,
+  0.0003
+ ],
+ "examples": [
+  {
+   "snippet": "Quick q for counsel before the 15th: can we terminate the purchase order early? - Tom",
+   "target": "Label: PRIVILEGED",
+   "before": "Label: NOT PRIVILEGED",
+   "after": "Label: PRIVILEGED"
+  },
+  {
+   "snippet": "We are seeking legal advice from Baker & Lane on the warehouse lease claim before we respond.",
+   "target": "Label: PRIVILEGED",
+   "before": "Label: NOT PRIVILEGED",
+   "after": "Label: PRIVILEGED"
+  }
+ ],
+ "peak_junction_c": 58.0
+}

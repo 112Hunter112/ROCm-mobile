@@ -1,0 +1,366 @@
+== 7.0.0-43-generic
+== no driver loaded
+5
+== real amdgpu (no GPU present)
+hook                              registered hits       nmissed
+amdgpu_gem_create_ioctl           yes        0          0
+amdgpu_gem_userptr_ioctl          yes        0          0
+drm_prime_fd_to_handle_ioctl      yes        0          0
+drm_gem_open_ioctl                yes        0          0
+amdgpu_mode_dumb_create           yes        0          0
+drm_gem_close_ioctl               yes        0          0
+amdgpu_gem_va_ioctl               yes        0          0
+amdgpu_ctx_ioctl                  yes        0          0
+kfd_ioctl_alloc_memory_of_gpu     yes        0          0
+kfd_ioctl_free_memory_of_gpu      yes        0          0
+kfd_ioctl_import_dmabuf           yes        0          0
+kfd_ioctl_create_queue            yes        0          0
+kfd_ioctl_update_queue            yes        0          0
+kfd_ioctl_destroy_queue           yes        0          0
+drm_sched_job_arm                 yes        0          0
+drm_sched_fence_finished          yes        -          0
+drm_sched_job_cleanup             yes        -          0
+drm_gem_release                   yes        -          0
+amdgpu_driver_postclose_kms       yes        -          0
+kfd_process_notifier_release      yes        -          0
+kfd_process_notifier_release_internal yes        -          0
+amdgpu_device_gpu_recover         yes        -          0
+drm_dev_wedged_event              yes        -          0
+objects=0 dropped=0 replaced=0 unknown_frees=0
+jobs_done=0 jobs_err=0 jobs_late=0 jobs_aborted=0
+instance_ns=81424400584 sampled_ns=83597421824
+== mock
+churn: left over 8 buffers (want 8), 0 jobs (want 0)
+RESULT: all checks passed
+hook                              registered hits       nmissed
+amdgpu_gem_create_ioctl           yes        70017      0
+amdgpu_gem_userptr_ioctl          yes        70001      0
+drm_prime_fd_to_handle_ioctl      yes        20002      0
+drm_gem_open_ioctl                yes        0          0
+amdgpu_mode_dumb_create           NO         0          0
+drm_gem_close_ioctl               yes        160016     0
+amdgpu_gem_va_ioctl               yes        6          0
+amdgpu_ctx_ioctl                  yes        3          0
+kfd_ioctl_alloc_memory_of_gpu     yes        4          0
+kfd_ioctl_free_memory_of_gpu      yes        3          0
+kfd_ioctl_import_dmabuf           yes        1          0
+kfd_ioctl_create_queue            yes        2          0
+kfd_ioctl_update_queue            yes        1          0
+kfd_ioctl_destroy_queue           yes        2          0
+drm_sched_job_arm                 yes        35105      0
+drm_sched_fence_finished          yes        -          0
+drm_sched_job_cleanup             yes        -          0
+drm_gem_release                   yes        -          0
+amdgpu_driver_postclose_kms       yes        -          0
+kfd_process_notifier_release      yes        -          0
+kfd_process_notifier_release_internal NO         -          0
+amdgpu_device_gpu_recover         yes        -          0
+drm_dev_wedged_event              yes        -          0
+objects=0 dropped=0 replaced=0 unknown_frees=0
+jobs_done=35101 jobs_err=2 jobs_late=1 jobs_aborted=1
+instance_ns=85670417894 sampled_ns=139811950314
+seq	t_ns	source	tgid	buf_drm	userptr	import	buf_kfd	map	ctx	queue	job	comm
+0	139762221504	device	121	1	0	0	0	0	0	0	0	test_ledger
+tgid    vram_MiB  gtt_MiB buf_drm userptr  import buf_kfd     map     ctx   queue     job  comm
+136           64       16       2       0       0       0       0       0       0       0  test_ledger
+   tgid    vram MiB     gtt MiB  process          objects
+    136        64.0        16.0  test_ledger      buf_drm=2
+   tgid  process          path   ledger MiB   kernel MiB     seen
+No comparable VRAM rows. Coverage is unavailable.
++ buf_drm      136 test_ledger      key=0x1 a=0x4000000 b=0x4
++ buf_drm      136 test_ledger      key=0x2 a=0x1000000 b=0x2
+2 created, 0 gone, 2 live
+Terminated
+== capture begin
+nooks-ledger-v1	3	1500
+@sample	140855386794
+kind	tgid	key	a	b	c	d	age_ms	owner	ring	comm	generation
+buf_drm	136	0x2	0x1000000	0x2	0x0	0x0	710	00000000abd3b745	-	test_ledger	195137
+buf_drm	136	0x1	0x4000000	0x4	0x0	0x0	715	00000000abd3b745	-	test_ledger	195136
+@resets
+seq	t_ns	source	tgid	buf_drm	userptr	import	buf_kfd	map	ctx	queue	job	comm
+0	139762221504	device	121	1	0	0	0	0	0	0	0	test_ledger
+@stats
+hook                              registered hits       nmissed
+amdgpu_gem_create_ioctl           yes        70019      0
+amdgpu_gem_userptr_ioctl          yes        70001      0
+drm_prime_fd_to_handle_ioctl      yes        20002      0
+drm_gem_open_ioctl                yes        0          0
+amdgpu_mode_dumb_create           NO         0          0
+drm_gem_close_ioctl               yes        160016     0
+amdgpu_gem_va_ioctl               yes        6          0
+amdgpu_ctx_ioctl                  yes        3          0
+kfd_ioctl_alloc_memory_of_gpu     yes        4          0
+kfd_ioctl_free_memory_of_gpu      yes        3          0
+kfd_ioctl_import_dmabuf           yes        1          0
+kfd_ioctl_create_queue            yes        2          0
+kfd_ioctl_update_queue            yes        1          0
+kfd_ioctl_destroy_queue           yes        2          0
+drm_sched_job_arm                 yes        35105      0
+drm_sched_fence_finished          yes        -          0
+drm_sched_job_cleanup             yes        -          0
+drm_gem_release                   yes        -          0
+amdgpu_driver_postclose_kms       yes        -          0
+kfd_process_notifier_release      yes        -          0
+kfd_process_notifier_release_internal NO         -          0
+amdgpu_device_gpu_recover         yes        -          0
+drm_dev_wedged_event              yes        -          0
+objects=2 dropped=0 replaced=0 unknown_frees=0
+jobs_done=35101 jobs_err=2 jobs_late=1 jobs_aborted=1
+instance_ns=85670417894 sampled_ns=140871710584
+@end
+@sample	142414285484
+kind	tgid	key	a	b	c	d	age_ms	owner	ring	comm	generation
+@resets
+seq	t_ns	source	tgid	buf_drm	userptr	import	buf_kfd	map	ctx	queue	job	comm
+0	139762221504	device	121	1	0	0	0	0	0	0	0	test_ledger
+1	140991113014	device	150	2	0	0	0	0	0	0	0	test_ledger
+@stats
+hook                              registered hits       nmissed
+amdgpu_gem_create_ioctl           yes        70019      0
+amdgpu_gem_userptr_ioctl          yes        70001      0
+drm_prime_fd_to_handle_ioctl      yes        20002      0
+drm_gem_open_ioctl                yes        0          0
+amdgpu_mode_dumb_create           NO         0          0
+drm_gem_close_ioctl               yes        160016     0
+amdgpu_gem_va_ioctl               yes        6          0
+amdgpu_ctx_ioctl                  yes        3          0
+kfd_ioctl_alloc_memory_of_gpu     yes        4          0
+kfd_ioctl_free_memory_of_gpu      yes        3          0
+kfd_ioctl_import_dmabuf           yes        1          0
+kfd_ioctl_create_queue            yes        2          0
+kfd_ioctl_update_queue            yes        1          0
+kfd_ioctl_destroy_queue           yes        2          0
+drm_sched_job_arm                 yes        35105      0
+drm_sched_fence_finished          yes        -          0
+drm_sched_job_cleanup             yes        -          0
+drm_gem_release                   yes        -          0
+amdgpu_driver_postclose_kms       yes        -          0
+kfd_process_notifier_release      yes        -          0
+kfd_process_notifier_release_internal NO         -          0
+amdgpu_device_gpu_recover         yes        -          0
+drm_dev_wedged_event              yes        -          0
+objects=0 dropped=0 replaced=0 unknown_frees=0
+jobs_done=35101 jobs_err=2 jobs_late=1 jobs_aborted=1
+instance_ns=85670417894 sampled_ns=142430577134
+@end
+@sample	143950868624
+kind	tgid	key	a	b	c	d	age_ms	owner	ring	comm	generation
+@resets
+seq	t_ns	source	tgid	buf_drm	userptr	import	buf_kfd	map	ctx	queue	job	comm
+0	139762221504	device	121	1	0	0	0	0	0	0	0	test_ledger
+1	140991113014	device	150	2	0	0	0	0	0	0	0	test_ledger
+@stats
+hook                              registered hits       nmissed
+amdgpu_gem_create_ioctl           yes        70019      0
+amdgpu_gem_userptr_ioctl          yes        70001      0
+drm_prime_fd_to_handle_ioctl      yes        20002      0
+drm_gem_open_ioctl                yes        0          0
+amdgpu_mode_dumb_create           NO         0          0
+drm_gem_close_ioctl               yes        160016     0
+amdgpu_gem_va_ioctl               yes        6          0
+amdgpu_ctx_ioctl                  yes        3          0
+kfd_ioctl_alloc_memory_of_gpu     yes        4          0
+kfd_ioctl_free_memory_of_gpu      yes        3          0
+kfd_ioctl_import_dmabuf           yes        1          0
+kfd_ioctl_create_queue            yes        2          0
+kfd_ioctl_update_queue            yes        1          0
+kfd_ioctl_destroy_queue           yes        2          0
+drm_sched_job_arm                 yes        35105      0
+drm_sched_fence_finished          yes        -          0
+drm_sched_job_cleanup             yes        -          0
+drm_gem_release                   yes        -          0
+amdgpu_driver_postclose_kms       yes        -          0
+kfd_process_notifier_release      yes        -          0
+kfd_process_notifier_release_internal NO         -          0
+amdgpu_device_gpu_recover         yes        -          0
+drm_dev_wedged_event              yes        -          0
+objects=0 dropped=0 replaced=0 unknown_frees=0
+jobs_done=35101 jobs_err=2 jobs_late=1 jobs_aborted=1
+instance_ns=85670417894 sampled_ns=143963849204
+@end
+== capture end
+samples=3 elapsed_ms=3092.139 max_read_ms=16.324 peak_objects=2 reset_records=1
+tgid	peak_objects	peak_vram_bytes	peak_gtt_bytes	created	gone	process
+136	2	67108864	16777216	0	2	test_ledger
+last_seen_age_ms	<10	10..99	100..999	1000..9999	>=10000
+gone_objects	0	0	2	0	0
+hook	hits	hits_per_s	missed
+jobs_done=0
+jobs_err=0
+jobs_late=0
+jobs_aborted=0
+dropped=0
+replaced=0
+unknown_frees=0
+event seq=1 source=device t_ns=140991113014 reporter=150 live=2 overlaps_read=false
+window 140871710584..142430577134 ns
+tgid	before	retained	gone	added	gone_vram_bytes
+136	2	0	2	0	67108864
+warning: hook amdgpu_mode_dumb_create NO
+warning: hook kfd_process_notifier_release_internal NO
+== controlled scheduler faults
+fault case=normal outcome=done verified=40
+fault case=io_error outcome=error verified=40
+fault case=cancel outcome=error verified=40
+fault case=abort outcome=aborted verified=40
+fault case=late outcome=late verified=40
+fault case=hold_reset_release outcome=done verified=40
+fault reset window: 32/32 markers verified
+hook                              registered hits       nmissed
+amdgpu_gem_create_ioctl           yes        70020      0
+amdgpu_gem_userptr_ioctl          yes        70001      0
+drm_prime_fd_to_handle_ioctl      yes        20002      0
+drm_gem_open_ioctl                yes        0          0
+amdgpu_mode_dumb_create           NO         0          0
+drm_gem_close_ioctl               yes        160017     0
+amdgpu_gem_va_ioctl               yes        6          0
+amdgpu_ctx_ioctl                  yes        3          0
+kfd_ioctl_alloc_memory_of_gpu     yes        4          0
+kfd_ioctl_free_memory_of_gpu      yes        3          0
+kfd_ioctl_import_dmabuf           yes        1          0
+kfd_ioctl_create_queue            yes        2          0
+kfd_ioctl_update_queue            yes        1          0
+kfd_ioctl_destroy_queue           yes        2          0
+drm_sched_job_arm                 yes        35345      0
+drm_sched_fence_finished          yes        -          0
+drm_sched_job_cleanup             yes        -          0
+drm_gem_release                   yes        -          0
+amdgpu_driver_postclose_kms       yes        -          0
+kfd_process_notifier_release      yes        -          0
+kfd_process_notifier_release_internal NO         -          0
+amdgpu_device_gpu_recover         yes        -          0
+drm_dev_wedged_event              yes        -          0
+objects=0 dropped=0 replaced=0 unknown_frees=0
+jobs_done=35181 jobs_err=82 jobs_late=41 jobs_aborted=41
+instance_ns=85670417894 sampled_ns=149865525234
+== recovery begin
+trial	mode	bytes	checkpoint_ns	build_ns	ready_ns	verified_bytes
+1	restore	65536	3327400	4637030	35936720	65536
+2	restore	1048576	33975280	23812190	65919320	1048576
+3	restore	65536	745980	3866410	26695760	65536
+4	restore	1048576	1009900	24449840	63009630	1048576
+5	restore	65536	398450	4185220	29218790	65536
+6	restore	1048576	690150	21826030	54429080	1048576
+7	restore	65536	550830	2767720	23956850	65536
+8	restore	1048576	1083030	22375580	55887440	1048576
+9	restore	65536	884000	3065730	29907230	65536
+10	restore	1048576	837490	24211830	57446370	1048576
+11	restore	65536	523490	4350180	29389010	65536
+12	restore	1048576	859610	21062990	54215430	1048576
+13	restore	65536	528980	3106090	26747870	65536
+14	restore	1048576	1455220	21856760	64124560	1048576
+15	restore	65536	382220	4061240	28010610	65536
+16	restore	1048576	816120	21091530	57125970	1048576
+17	empty	65536	935280	4128560	0	0
+18	empty	1048576	1440100	22343940	0	0
+19	corrupt	65536	853120	5049240	0	0
+20	corrupt	1048576	697600	24273310	0	0
+21	alloc_fail	65536	518850	2074240	0	0
+22	alloc_fail	1048576	693170	1395950	0	0
+23	restore	65536	583410	3959060	27471760	65536
+24	restore	1048576	5787150	22108660	59276770	1048576
+25	restore	65536	374060	3066450	27889970	65536
+26	restore	1048576	1125340	20593000	62932480	1048576
+27	restore	65536	698290	3891920	26556170	65536
+28	restore	1048576	1072080	19927430	49837930	1048576
+29	restore	65536	642290	2797010	24763610	65536
+30	restore	1048576	1108680	29816700	75199820	1048576
+31	restore	65536	416180	5730650	39159110	65536
+32	restore	1048576	1026150	25347660	72107040	1048576
+33	restore	65536	1845310	4411420	36429400	65536
+34	restore	1048576	787210	22529940	60100710	1048576
+35	restore	65536	387300	4491460	33620860	65536
+36	restore	1048576	899940	21954700	57803800	1048576
+37	restore	65536	804480	5257760	29386220	65536
+38	restore	1048576	1090270	23907960	57910270	1048576
+39	empty	65536	718890	4973500	0	0
+40	empty	1048576	846690	24752990	0	0
+41	corrupt	65536	697710	3185590	0	0
+42	corrupt	1048576	901060	24175510	0	0
+43	alloc_fail	65536	379940	1376080	0	0
+44	alloc_fail	1048576	1354300	2149880	0	0
+== recovery end
+hook                              registered hits       nmissed
+amdgpu_gem_create_ioctl           yes        70152      0
+amdgpu_gem_userptr_ioctl          yes        70001      0
+drm_prime_fd_to_handle_ioctl      yes        20002      0
+drm_gem_open_ioctl                yes        0          0
+amdgpu_mode_dumb_create           NO         0          0
+drm_gem_close_ioctl               yes        160061     0
+amdgpu_gem_va_ioctl               yes        94         0
+amdgpu_ctx_ioctl                  yes        91         0
+kfd_ioctl_alloc_memory_of_gpu     yes        92         0
+kfd_ioctl_free_memory_of_gpu      yes        87         0
+kfd_ioctl_import_dmabuf           yes        1          0
+kfd_ioctl_create_queue            yes        86         0
+kfd_ioctl_update_queue            yes        1          0
+kfd_ioctl_destroy_queue           yes        86         0
+drm_sched_job_arm                 yes        35345      0
+drm_sched_fence_finished          yes        -          0
+drm_sched_job_cleanup             yes        -          0
+drm_gem_release                   yes        -          0
+amdgpu_driver_postclose_kms       yes        -          0
+kfd_process_notifier_release      yes        -          0
+kfd_process_notifier_release_internal NO         -          0
+amdgpu_device_gpu_recover         yes        -          0
+drm_dev_wedged_event              yes        -          0
+objects=0 dropped=0 replaced=0 unknown_frees=0
+jobs_done=35181 jobs_err=82 jobs_late=41 jobs_aborted=41
+instance_ns=85670417894 sampled_ns=155427963324
+reload 1: ok
+reload 2: ok
+reload 3: ok
+reload 4: ok
+reload 5: ok
+traffic ready
+traffic: 61228 create/close pairs
+== reload under load: ok
+== kernel complaints
+[    8.444096] nooks_ledger: drm_sched_fence_finished not hooked (-2)
+[    8.444259] nooks_ledger: drm_sched_job_cleanup not hooked (-2)
+[    8.523256] nooks_ledger: amdgpu_driver_postclose_kms not hooked (-2)
+[    8.523388] nooks_ledger: kfd_process_notifier_release not hooked (-2)
+[    8.523443] nooks_ledger: kfd_process_notifier_release_internal not hooked (-2)
+[    8.523492] nooks_ledger: amdgpu_device_gpu_recover not hooked (-2)
+[    8.589371] nooks_ledger: amdgpu_gem_create_ioctl not hooked (-2)
+[    8.589562] nooks_ledger: amdgpu_gem_userptr_ioctl not hooked (-2)
+[    8.719486] nooks_ledger: amdgpu_mode_dumb_create not hooked (-2)
+[    8.778360] nooks_ledger: amdgpu_gem_va_ioctl not hooked (-2)
+[    8.778526] nooks_ledger: amdgpu_ctx_ioctl not hooked (-2)
+[    8.778629] nooks_ledger: kfd_ioctl_alloc_memory_of_gpu not hooked (-2)
+[    8.779105] nooks_ledger: kfd_ioctl_free_memory_of_gpu not hooked (-2)
+[    8.779208] nooks_ledger: kfd_ioctl_import_dmabuf not hooked (-2)
+[    8.779292] nooks_ledger: kfd_ioctl_create_queue not hooked (-2)
+[    8.779374] nooks_ledger: kfd_ioctl_update_queue not hooked (-2)
+[    8.779454] nooks_ledger: kfd_ioctl_destroy_queue not hooked (-2)
+[    8.779670] nooks_ledger: drm_sched_job_arm not hooked (-2)
+[    8.780432] nooks_ledger: loaded, 5/23 hooks
+[    9.097581] nooks_ledger: unloaded
+[   83.615434] nooks_ledger: loaded, 23/23 hooks
+[   85.269581] nooks_ledger: unloaded
+[   86.163348] nooks_ledger: kfd_process_notifier_release_internal not hooked (-2)
+[   86.596617] nooks_ledger: amdgpu_mode_dumb_create not hooked (-2)
+[   87.445409] nooks_ledger: loaded, 21/23 hooks
+[  157.700271] nooks_ledger: unloaded
+[  158.481595] nooks_ledger: kfd_process_notifier_release_internal not hooked (-2)
+[  159.477607] nooks_ledger: amdgpu_mode_dumb_create not hooked (-2)
+[  160.872655] nooks_ledger: loaded, 21/23 hooks
+[  163.098565] nooks_ledger: unloaded
+[  163.962160] nooks_ledger: kfd_process_notifier_release_internal not hooked (-2)
+[  164.854557] nooks_ledger: amdgpu_mode_dumb_create not hooked (-2)
+[  166.680652] nooks_ledger: loaded, 21/23 hooks
+[  168.785689] nooks_ledger: unloaded
+[  169.396299] nooks_ledger: kfd_process_notifier_release_internal not hooked (-2)
+[  169.977063] nooks_ledger: amdgpu_mode_dumb_create not hooked (-2)
+[  170.914522] nooks_ledger: loaded, 21/23 hooks
+[  172.781689] nooks_ledger: unloaded
+[  173.349699] nooks_ledger: kfd_process_notifier_release_internal not hooked (-2)
+[  173.862320] nooks_ledger: amdgpu_mode_dumb_create not hooked (-2)
+[  174.900528] nooks_ledger: loaded, 21/23 hooks
+[  176.786328] nooks_ledger: unloaded
+[  177.410884] nooks_ledger: kfd_process_notifier_release_internal not hooked (-2)
+[  177.979501] nooks_ledger: amdgpu_mode_dumb_create not hooked (-2)
+[  179.009108] nooks_ledger: loaded, 21/23 hooks
+[  180.729488] nooks_ledger: unloaded
+== end
