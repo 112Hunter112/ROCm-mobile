@@ -120,8 +120,8 @@ Using the Phase 1 module plus ftrace/tracepoints on RDNA2 hardware
 - the **blast radius of naturally occurring and induced GPU resets**: which
   processes die, which survive, what errors userspace sees.
 
-This produces the paper's motivation numbers: *how big is the recovery
-surface of a modern GPU driver, quantitatively?* No prior work reports this.
+The goal is to measure how many objects and bytes would need to be
+restored for each workload.
 
 ### Phase 3 — Fault injection and failure study
 
@@ -136,8 +136,9 @@ a GPU.
 
 Scoped, in increasing ambition:
 
-1. **Recovery observatory**: correlate the Phase 1 state table with resets to
-   report exactly what state each affected process lost.
+1. **Recovery observatory** — correlate samples with reset notifications
+   and report which objects disappeared. Causality and content loss require
+   independent checks.
 2. **Guided re-attach**: for the ROCm compute path, snapshot the tracked
    state and replay context/queue/BO *creation* after a reset so a
    cooperating runtime can resume without a full process restart.
@@ -155,7 +156,10 @@ Scoped, in increasing ambition:
 - **Recovery**: success rate and downtime per workload class for each
   Phase 4 level, vs. baselines (plain GPU reset; CRIU-style checkpointing).
 
-## 6. Deliverables and timeline (Sep – Dec 2026)
+## 6. Original plan (Sep – Dec 2026)
+
+These are proposed milestones. Section 8 describes completed work and
+the [research log](research-log.md) records the development periods.
 
 | When | Milestone |
 |------|-----------|
@@ -180,9 +184,8 @@ Scoped, in increasing ambition:
 
 - This repo previously hosted the broader ROCm-Mobile pitch; the project has
   pivoted to the Nooks-GPU scope above.
-- **Exists today**: this outline; the `nooks_gpu` event counter
-  (`nooks-gpu/nooks_gpu.c`), compile-tested only; the per-handle ledger
-  `nooks_ledger` (`nooks-gpu/ledger/`) with its reader `nooksctl`.
+- The [research report](recovery-study.md) covers the event counter,
+  object ledger, Rust reader and cooperative replay experiment.
 - **Run on the RX 6800M (2026-11-26)**: an earlier build of the ledger. Its
   overhead on a PyTorch workload was too small to detect: -0.24%, 95% CI
   -4.0% to +1.5% over 8 interleaved rounds (logs in `opt/results/`). That
@@ -196,14 +199,18 @@ Scoped, in increasing ambition:
   records workload samples and reports hook rates, per-process memory peaks,
   object turnover and observed changes around reset events. The example
   captures a mock notification and deliberate process exit in QEMU.
-- **Still open**: compare with real kernel accounting, characterize physical
+- The controlled fault study classified 480 submissions across two guests.
+  The cooperating client produced byte-identical results on all 64 restored
+  runs and rejected 24 controls. The mock client deliberately discards its
+  state after the marker. The computation runs on shared pages in the guest.
+- **Still open** — compare with real kernel accounting, characterize physical
   workloads, measure fault outcomes and establish application recovery on a
   Radeon. No physical reset has been captured with this ledger.
 
 ## References
 
 - M. Swift, B. Bershad, H. Levy. *Improving the Reliability of Commodity
-  Operating Systems* (Nooks). SOSP 2003. https://pages.cs.wisc.edu/~swift/papers/nooks-sigops.pdf
+  Operating Systems* (Nooks). SOSP 2003. https://nooks.cs.washington.edu/nooks-sosp.pdf
 - M. Swift et al. *Recovering Device Drivers* (Shadow Drivers). OSDI 2004.
   https://www.usenix.org/legacy/event/osdi04/tech/swift/swift.pdf
 - Y. Huang et al. *KSplit: Automating Device Driver Isolation.* OSDI 2022.

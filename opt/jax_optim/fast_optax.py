@@ -114,13 +114,23 @@ def unstack(params):
     return Params(params.outer, tuple(jax.tree.map(lambda a: a[i], params.layers) for i in range(n)))
 
 
-def make_plain_step(embed_fn, layer_fn, loss_fn, opt, *, scanned=True):
-    """The usual step, for comparison: full gradient first, then Optax."""
+def make_plain_step(embed_fn, layer_fn, loss_fn, opt, *, scanned=True, remat=True, unroll=1):
+    """Compute the full gradient, then apply Optax.
+
+    Scanned models can tune the scan's unroll factor. Set remat=False to
+    retain activations for backward when memory allows. The default
+    checkpoint and scan settings preserve the original memory trade-off.
+    """
+    def body(h, p):
+        return layer_fn(p, h), None
+
+    if remat:
+        body = jax.checkpoint(body)
+
     def loss_of(params, batch):
-        body = jax.checkpoint(lambda h, p: (layer_fn(p, h), None))
         x = embed_fn(params.outer, batch)
         if scanned:
-            x, _ = jax.lax.scan(body, x, params.layers)
+            x, _ = jax.lax.scan(body, x, params.layers, unroll=unroll)
         else:
             for layer in params.layers:
                 x, _ = body(x, layer)

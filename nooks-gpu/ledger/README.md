@@ -56,6 +56,37 @@ missing completion marker or timeout fails the host command.
 Set `NOOKSCTL` to the path of a statically linked x86-64 Linux reader to also
 verify summary, diff, recording and reset reports against live mock clients.
 
+Run from the repository root on Linux. Use an x86-64 kernel with kprobes,
+debugfs and the AMD driver available as a module. Supply a matching kernel
+build tree, boot image and module directory with a populated `modules.dep`.
+Use a static BusyBox with the applets in the guest init script. The host
+also needs GCC with static libc, Linux UAPI headers, make, kmod, zstd, gzip,
+cpio and QEMU. Keep build paths outside directories with spaces.
+
+```bash
+set -eo pipefail
+version=$(uname -r)
+modules=/lib/modules/$version
+mkdir -p captures
+log=$(mktemp captures/guest.XXXXXX)
+bash nooks-gpu/ledger/test/run-vm.sh "$modules/build" "/boot/vmlinuz-$version" "$modules" "$(command -v busybox)" | tee "$log"
+python3 scripts/verify_vm.py "$log"
+```
+
+The example assumes the image is readable and all four inputs match.
+An extracted distribution kernel can be used instead of the host kernel.
+To enable the reader tests as well, set `NOOKSCTL` to an absolute path
+before starting the guest. One way to build it with a Linux musl toolchain is
+
+```bash
+rustup target add x86_64-unknown-linux-musl
+cargo build --locked --release --manifest-path nooks-gpu/nooksctl/Cargo.toml --target x86_64-unknown-linux-musl
+export NOOKSCTL="$PWD/nooks-gpu/nooksctl/target/x86_64-unknown-linux-musl/release/nooksctl"
+```
+
+The default VM timeout is 480 seconds. Set `VM_TIMEOUT` in seconds if
+software emulation needs longer. Load the mock module only in the guest.
+
 ### Controlled job failures
 
 After the stress run, the guest submits one job at a time and checks the

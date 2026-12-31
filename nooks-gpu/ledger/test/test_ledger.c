@@ -584,6 +584,12 @@ int main(int argc, char **argv)
 	}
 	if (argc > 1 && !strcmp(argv[1], "traffic"))
 		return traffic(fd);
+	if (argc > 1 && !strcmp(argv[1], "counters")) {
+		unsigned int h = gem_create(fd, 4096, AMDGPU_GEM_DOMAIN_GTT);
+
+		/* The event counter runs alone for this test. */
+		return !h || gem_create(fd, 0, 0) || gem_close(fd, h) || cs(fd, RESET);
+	}
 	if (argc > 1 && !strcmp(argv[1], "faults"))
 		return test_faults(fd);
 	if (argc > 1 && !strcmp(argv[1], "reset-marker"))
