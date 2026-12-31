@@ -85,6 +85,19 @@ def test_unrolled_is_an_equivalent_baseline():
     close(actual, losses)
 
 
+@pytest.mark.parametrize("unroll", [2, True])
+def test_saved_activations_match_checkpointed_scan(unroll):
+    params, batches = setup()
+    fns = model.make_fns(HEADS)
+    opt = optax.adamw(1e-3)
+    state = opt.init(params)
+    want, losses = train(make_plain_step(*fns, opt), params, state, batches)
+    step = make_plain_step(*fns, opt, remat=False, unroll=unroll)
+    got, actual = train(step, params, state, batches)
+    close(got, want)
+    close(actual, losses)
+
+
 @pytest.mark.parametrize("value", [0, -1.0, float("nan"), float("inf")])
 def test_invalid_norm_never_silently_disables_clipping(value):
     with pytest.raises(ValueError, match="positive and finite"):
