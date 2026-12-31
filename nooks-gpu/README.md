@@ -40,8 +40,8 @@ sudo cat /sys/kernel/debug/nooks_gpu/stats
 sudo rmmod nooks_gpu
 ```
 
-Use a VM or a machine you can afford to reboot while developing; kprobes are
-safe by design but this is kernel code under active development.
+Use the [isolated VM harness](ledger/README.md#test-without-a-gpu) for
+development. Loading a kernel module can affect the entire machine.
 
 ## Testing without AMD hardware (VM on any machine, incl. Apple Silicon)
 
@@ -67,11 +67,32 @@ substring resolution instead of exact-name probes), and there is no
 CUDA/ROCm-class compute stack for workload parity. On an M-series Mac the
 supported path is a Linux VM with `profile=generic` (virtio-gpu).
 
-## Status / caveats (honest)
+## Reading the counters
+
+The event table keeps one row per observed process ID up to a default
+limit of 4,096. Set `max_processes` between 1 and 4,096 at load time to
+reduce the limit. Rows survive process exit for inspection. A new process
+with the same ID starts with fresh counters when its start time differs.
+`reused_pids` counts these replacements. `dropped_events` increases when
+there is no room for a new row or an allocation fails. Treat any nonzero
+drop count as incomplete data. The process and reset files are root-only.
+
+The VM exercises all four profile selections, then checks the AMD profile
+against two mock clients with room for one process. The first performs two
+creation calls, one successful return, one failed return and one close.
+The second generates five dropped events. Reset markers are counted
+separately. Intel profiles are checked for DRM-core attachment only.
+
+The December 31 QEMU runs on Ubuntu 6.8.0-147 and 7.0.0-43
+both passed the four profile checks. For each guest the capped table
+retained one row, recorded five events, dropped five events from
+the second client and observed two reset markers. The full ledger
+regression suite also passed on both kernels.
+
+## Scope and limits
 
 - Compile-tested against Ubuntu 6.8.0-147-generic and 7.0.0-43-generic.
-- **Not yet run on real RDNA2 hardware** — that is the immediate next step
-  and requires the RX 6800M machine.
+- Physical RDNA2 measurements for this event counter remain open.
 - The live-BO number is an estimate from create/close counts, not a handle
   set: it can drift on multi-DRM-driver systems (`drm_gem_close_ioctl` is
   core-DRM and counts closes for any driver), and it does not observe

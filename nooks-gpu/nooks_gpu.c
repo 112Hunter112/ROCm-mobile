@@ -34,6 +34,7 @@
 
 #define NG_HASH_BITS	8
 #define NG_MAX_RESETS	32
+#define NG_MAX_PROCS	4096
 
 enum ng_event {
 	NG_EV_IOCTL = 0,	/* any ioctl on the tracked driver	*/
@@ -58,6 +59,7 @@ static const char *const ng_event_names[NG_EV_COUNT] = {
 struct ng_proc {
 	struct hlist_node node;
 	pid_t tgid;
+	u64 started_ns;
 	char comm[TASK_COMM_LEN];
 	u64 counts[NG_EV_COUNT];
 	unsigned long first_seen;	/* jiffies */
@@ -73,7 +75,11 @@ struct ng_reset_event {
 static DEFINE_HASHTABLE(ng_procs, NG_HASH_BITS);
 static DEFINE_SPINLOCK(ng_lock);
 static u64 ng_total_events;
+static u64 ng_dropped, ng_reused;
 static unsigned int ng_proc_count;
+static unsigned int max_processes = NG_MAX_PROCS;
+module_param(max_processes, uint, 0444);
+MODULE_PARM_DESC(max_processes, "maximum process rows retained per load (1-4096)");
 
 static struct ng_reset_event ng_resets[NG_MAX_RESETS];
 static unsigned int ng_reset_head;	/* next slot */
@@ -125,23 +131,37 @@ static void ng_account(enum ng_event ev)
 	struct ng_proc *p;
 	unsigned long flags;
 	pid_t tgid = task_tgid_nr(current);
+	u64 started = current->group_leader->start_boottime;
 
 	spin_lock_irqsave(&ng_lock, flags);
 	p = ng_proc_lookup(tgid);
 	if (!p) {
+		if (ng_proc_count >= max_processes)
+			goto dropped;
 		p = kzalloc(sizeof(*p), GFP_ATOMIC);
 		if (!p)
-			goto out;
+			goto dropped;
 		p->tgid = tgid;
-		get_task_comm(p->comm, current);
-		p->first_seen = jiffies;
 		hash_add(ng_procs, &p->node, tgid);
 		ng_proc_count++;
+	} else if (p->started_ns != started) {
+		/* A recycled number must not inherit the previous client's work. */
+		memset(p->counts, 0, sizeof(p->counts));
+		ng_reused++;
+	} else {
+		goto account;
 	}
+	p->started_ns = started;
+	get_task_comm(p->comm, current->group_leader);
+	p->first_seen = jiffies;
+account:
 	p->counts[ev]++;
 	p->last_seen = jiffies;
 	ng_total_events++;
-out:
+	spin_unlock_irqrestore(&ng_lock, flags);
+	return;
+dropped:
+	ng_dropped++;
 	spin_unlock_irqrestore(&ng_lock, flags);
 }
 
@@ -169,11 +189,12 @@ static int ng_reset_handler(struct kprobe *kp, struct pt_regs *regs)
 {
 	unsigned long flags;
 	struct ng_reset_event *ev;
+	u64 total;
 
 	spin_lock_irqsave(&ng_lock, flags);
 	ev = &ng_resets[ng_reset_head];
 	ng_reset_head = (ng_reset_head + 1) % NG_MAX_RESETS;
-	ng_reset_total++;
+	total = ++ng_reset_total;
 	ev->when = jiffies;
 	if (current && !(current->flags & PF_KTHREAD)) {
 		ev->tgid = task_tgid_nr(current);
@@ -184,7 +205,7 @@ static int ng_reset_handler(struct kprobe *kp, struct pt_regs *regs)
 	}
 	spin_unlock_irqrestore(&ng_lock, flags);
 
-	pr_warn("nooks_gpu: GPU reset entered (total %llu)\n", ng_reset_total);
+	pr_warn_ratelimited("nooks_gpu: GPU reset entered (total %llu)\n", total);
 	return 0;
 }
 
@@ -299,14 +320,16 @@ static struct ng_probe ng_reset_probe = {
 
 /* ---------------- debugfs ---------------- */
 
-static bool ng_task_alive(pid_t tgid)
+static bool ng_task_alive(const struct ng_proc *p)
 {
 	struct task_struct *task;
+	bool alive;
 
 	rcu_read_lock();
-	task = pid_task(find_vpid(tgid), PIDTYPE_TGID);
+	task = pid_task(find_pid_ns(p->tgid, &init_pid_ns), PIDTYPE_TGID);
+	alive = task && task->start_boottime == p->started_ns;
 	rcu_read_unlock();
-	return task != NULL;
+	return alive;
 }
 
 static int ng_processes_show(struct seq_file *m, void *v)
@@ -327,8 +350,10 @@ static int ng_processes_show(struct seq_file *m, void *v)
 		s64 live_bo = (s64)p->counts[NG_EV_GEM_CREATE_OK] -
 			      (s64)p->counts[NG_EV_GEM_CLOSE];
 
-		seq_printf(m, "%-8d %-16s %-6s %-10u %-9lld", p->tgid, p->comm,
-			   ng_task_alive(p->tgid) ? "yes" : "no",
+		seq_printf(m, "%-8d ", p->tgid);
+		seq_escape(m, p->comm, " \t\n\r\\");
+		seq_printf(m, " %-6s %-10u %-9lld",
+			   ng_task_alive(p) ? "yes" : "no",
 			   jiffies_to_msecs(jiffies - p->last_seen), live_bo);
 		for (i = 0; i < NG_EV_COUNT; i++)
 			seq_printf(m, " %-10llu", p->counts[i]);
@@ -374,9 +399,11 @@ static int ng_resets_show(struct seq_file *m, void *v)
 		idx = (ng_reset_head + i) % NG_MAX_RESETS;
 		if (!ng_resets[idx].when)
 			continue;
-		seq_printf(m, "age_ms=%-10u tgid=%-8d comm=%s\n",
+		seq_printf(m, "age_ms=%-10u tgid=%-8d comm=",
 			   jiffies_to_msecs(jiffies - ng_resets[idx].when),
-			   ng_resets[idx].tgid, ng_resets[idx].comm);
+			   ng_resets[idx].tgid);
+		seq_escape(m, ng_resets[idx].comm, " \t\n\r\\");
+		seq_putc(m, '\n');
 	}
 	spin_unlock_irqrestore(&ng_lock, flags);
 	return 0;
@@ -390,6 +417,8 @@ static int ng_stats_show(struct seq_file *m, void *v)
 	spin_lock_irqsave(&ng_lock, flags);
 	seq_printf(m, "profile: %s\n", ng_active->name);
 	seq_printf(m, "processes_tracked: %u\n", ng_proc_count);
+	seq_printf(m, "dropped_events: %llu\n", ng_dropped);
+	seq_printf(m, "reused_pids: %llu\n", ng_reused);
 	seq_printf(m, "total_events: %llu\n", ng_total_events);
 	seq_printf(m, "total_resets: %llu\n", ng_reset_total);
 	spin_unlock_irqrestore(&ng_lock, flags);
@@ -449,6 +478,8 @@ static int __init ng_init(void)
 {
 	int i, ret, attached = 0;
 
+	if (!max_processes || max_processes > NG_MAX_PROCS)
+		return -EINVAL;
 	for (i = 0; i < ARRAY_SIZE(ng_profiles); i++)
 		if (!strcmp(profile, ng_profiles[i].name))
 			ng_active = &ng_profiles[i];
@@ -494,11 +525,11 @@ static int __init ng_init(void)
 	}
 
 	ng_debugfs_dir = debugfs_create_dir("nooks_gpu", NULL);
-	debugfs_create_file("processes", 0444, ng_debugfs_dir, NULL,
+	debugfs_create_file("processes", 0400, ng_debugfs_dir, NULL,
 			    &ng_processes_fops);
 	debugfs_create_file("probes", 0444, ng_debugfs_dir, NULL,
 			    &ng_probes_fops);
-	debugfs_create_file("resets", 0444, ng_debugfs_dir, NULL,
+	debugfs_create_file("resets", 0400, ng_debugfs_dir, NULL,
 			    &ng_resets_fops);
 	debugfs_create_file("stats", 0444, ng_debugfs_dir, NULL,
 			    &ng_stats_fops);
