@@ -16,6 +16,7 @@ the buffer contents to continue correctly.
 | [Cooperative replay](nooks-gpu/ledger/README.md#cooperative-replay) | 64/64 restored runs matched uninterrupted output. All 24 negative controls stopped safely. | CPU work on mock-driver shared memory |
 | [Tracker overhead](opt/) | −0.24% median, 95% interval −4.03% to +1.46% | Eight paired rounds on an RX 6800M with an earlier tracker |
 | [JAX optimizer](docs/optimizer-study.md) | Estimated memory fell from 873.2 to 696.7 MiB with layer-wise updates. The unrolled control used 676.7 MiB. | CPU compilation and timed training steps |
+| [JAX speed study](docs/jax-speed-study.md) | A persistent vector cut isolated optimizer time from 12.86 to 5.92 ms. The fastest full training step went from 1,052 to 833 ms. | FP32 CPU |
 
 Physical Radeon recovery and overhead for the current build are open
 questions. The guest has no GPU passthrough.

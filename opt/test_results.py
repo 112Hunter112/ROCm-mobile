@@ -15,6 +15,32 @@ RESULTS = Path(__file__).with_name("results")
 
 
 class Results(unittest.TestCase):
+    def test_speed_study_preserves_trials_and_rejected_candidates(self):
+        for experiment in ("optimizer", "train"):
+            path = RESULTS.parents[1] / "docs" / "results" / f"jax-speed-{experiment}-cpu.json"
+            run = json.loads(path.read_text())
+            self.assertEqual(run["experiment"], experiment)
+            self.assertEqual(run["backend"], "cpu")
+            self.assertEqual(run["precision"], "fp32")
+            self.assertEqual(run["verified_steps"], 3)
+            cases = run["variants"]
+            baseline = cases["tree" if experiment == "optimizer" else "scan_remat"]["median_ms"]
+            self.assertEqual(len(run["rounds"]), 4)
+            for sequence in run["rounds"]:
+                self.assertCountEqual(sequence, cases)
+            self.assertTrue(cases.keys().isdisjoint(run["rejected"]))
+            for name, row in cases.items():
+                with self.subTest(experiment=experiment, case=name):
+                    times = row["samples_ms"]
+                    self.assertEqual(len(times), len(run["rounds"]) * run["steps_per_round"])
+                    self.assertTrue(all(math.isfinite(t) and t > 0 for t in times))
+                    self.assertAlmostEqual(statistics.median(times), row["median_ms"])
+                    quartiles = statistics.quantiles(times, n=4, method="inclusive")
+                    self.assertAlmostEqual(quartiles[2] - quartiles[0], row["iqr_ms"])
+                    self.assertAlmostEqual(baseline / row["median_ms"], row["speedup"])
+            for row in run["rejected"].values():
+                self.assertGreater(row["mismatches"], 0)
+
     def test_jax_summaries_match_the_raw_observations(self):
         for exp, count in (("train", 8), ("leaves", 3)):
             path = RESULTS.parents[1] / "docs" / "results" / f"jax-{exp}-cpu.json"

@@ -23,6 +23,13 @@ JAX_PLATFORMS=cpu python bench_optax.py train --size tiny --batch 2 --seq 32 --t
 The [December 23 study](../../docs/optimizer-study.md) compares donated,
 unrolled, fused and globally clipped steps on 54.5M parameters.
 
+The [December 31 speed study](../../docs/jax-speed-study.md) compares
+activation retention, scan unrolling, a wider SwiGLU projection and
+optimizer layouts. For the conventional step, `make_plain_step` accepts
+`remat=False` to save activations and `unroll=4` or `unroll=True` to
+control the scanned loop. Check compile time and device memory at the
+batch size you plan to use.
+
 ```sh
 JAX_PLATFORMS=cpu python bench_optax.py train --size small --batch 2 --seq 128 --extended --trials 20 --json train.json
 JAX_PLATFORMS=cpu python bench_optax.py leaves --trials 30 --json leaves.json
